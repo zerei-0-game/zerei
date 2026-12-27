@@ -54,7 +54,7 @@ try {
   await adm.setInputFiles('.modulo[data-i="1"] input[type=file]', '/tmp/fase.html');
   await adm.check('.modulo[data-i="0"] [data-c=gratis]');
   // Envio em lote: troca o módulo 2 e cria o 3, com um jogo que salva progresso
-  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Fase ${n}"><h1 id="x"></h1><button id="b">zerar</button><script>
+  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Módulo ${n}: Fase ${n}"><h1 id="x"></h1><button id="b">zerar</button><script>
     const manda = m => parent.postMessage({ zerei: 1, ...m }, '*'); let d = { n: 0 };
     onmessage = e => { if (e.data.tipo === 'estado') { d = e.data.dados || d; x.textContent = 'oi ' + e.data.nome + ', vezes ' + d.n + ', comum ' + (e.data.comum?.t || 0); } };
     b.onclick = () => { d.n++; manda({ tipo: 'salvar', dados: d, comum: { t: ${n} }, resumo: { feitas: 4, total: 4, estrelas: 3, concluido: true, nota: 9${n} } }); };
