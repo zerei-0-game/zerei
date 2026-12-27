@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore';
 
 let env;
 const futuro = Timestamp.fromMillis(Date.now() + 864e5), passado = Timestamp.fromMillis(Date.now() - 864e5);
@@ -85,4 +85,47 @@ test('pedidos: só em nome próprio, um por item, e só o admin resolve', async 
 });
 test('admin lista alunos, acessos e pedidos', async () => {
   for (const c of ['usuarios', 'acessos', 'pedidos', 'cursos']) await assertSucceeds(getDocs(collection(como('chefe'), c)));
+});
+test('progresso: só o dono grava, sem campos estranhos nem certificado inventado', async () => {
+  const c = 'usuarios/ana/progresso/excel', d = x => ({ comum: '{}', modulos: { m1: { feitas: 1 } }, atualizadoEm: serverTimestamp(), ...x }), g = (u, x, p = c) => setDoc(doc(como(u), p), d(x), { merge: true });
+  await assertSucceeds(g('ana'));
+  await assertSucceeds(g('ana', { modulos: { m2: { feitas: 2 } } }));
+  await assertSucceeds(le('ana', c));
+  await assertSucceeds(le('chefe', c));
+  await assertFails(le('beto', c));
+  await assertFails(g('beto'));
+  await assertFails(g('ana', { extra: 1 }));
+  await assertFails(g('ana', { certificado: 'ABCDEFGHJKLM' }));
+  await assertFails(g('ana', { comum: 'x'.repeat(200001) }));
+  await assertFails(g('ana', {}, 'usuarios/ana/progresso/nada'));
+  await assertSucceeds(getDocs(collection(como('ana'), 'usuarios/ana/progresso')));
+});
+test('certificado: só com acesso e prova concluída, um por curso, sem edição', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const f = c.firestore(), cert = { ativo: true, horas: 40, modulo: 'm9' };
+    await setDoc(doc(f, 'cursos/excel'), { status: 'publicado', noPlano: true, titulo: 'Excel', certificado: cert });
+    for (const u of ['ana', 'assina', 'comprou']) await setDoc(doc(f, `usuarios/${u}/progresso/excel`), { modulos: { m9: { concluido: u !== 'comprou', nota: 90 } } });
+    await setDoc(doc(f, 'acessos/comprou'), { cursos: { excel: {} } });
+  });
+  const emite = (u, cod, x, so) => {
+    const f = como(u), l = writeBatch(f);
+    l.set(doc(f, 'certificados', cod), { nome: 'Fulana', curso: 'excel', titulo: 'Excel', horas: 40, nota: 90, emitidoEm: serverTimestamp(), ...x });
+    if (!so) l.update(doc(f, `usuarios/${u}/progresso/excel`), { certificado: cod, atualizadoEm: serverTimestamp() });
+    return l.commit();
+  };
+  const A = 'ABCDEFGHJKLM', B = 'BBCDEFGHJKLM';
+  await assertFails(emite('ana', A));       // zerou, mas sem acesso
+  await assertFails(emite('comprou', A));   // tem acesso, não passou na prova
+  await assertFails(emite('assina', A, { nota: 100 }));
+  await assertFails(emite('assina', A, { horas: 400 }));
+  await assertFails(emite('assina', A, { titulo: 'Medicina' }));
+  await assertFails(emite('assina', 'curto'));
+  await assertFails(emite('assina', A, {}, true));
+  await assertSucceeds(emite('assina', A));
+  await assertFails(emite('assina', B));    // segundo certificado
+  await assertSucceeds(setDoc(doc(como('assina'), 'usuarios/assina/progresso/excel'), { modulos: { m1: { feitas: 1 } }, atualizadoEm: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(le(null, 'certificados/' + A));
+  await assertFails(getDocs(collection(como('assina'), 'certificados')));
+  await assertFails(updateDoc(doc(como('assina'), 'certificados/' + A), { nome: 'Outra' }));
+  await assertSucceeds(updateDoc(doc(como('chefe'), 'certificados/' + A), { nome: 'Fulana de Tal' }));
 });

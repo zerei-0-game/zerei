@@ -65,6 +65,51 @@ service cloud.firestore {
         && nomeOk();
     }
 
+    // Progresso: um documento por curso, escrito só pelo próprio aluno.
+    // O código do certificado entra uma vez e não muda mais, então cada curso rende um só.
+    match /usuarios/{uid}/progresso/{curso} {
+      function ok() {
+        let p = request.resource.data;
+        return p.keys().hasOnly(['comum', 'modulos', 'certificado', 'atualizadoEm'])
+          && p.atualizadoEm == request.time
+          && p.get('comum', '') is string && p.get('comum', '').size() <= 200000
+          && p.get('modulos', {}) is map && p.get('modulos', {}).size() <= 60;
+      }
+      function certificadoNovo() {
+        return existsAfter(/databases/$(db)/documents/certificados/$(request.resource.data.certificado))
+          && !exists(/databases/$(db)/documents/certificados/$(request.resource.data.certificado));
+      }
+      allow read: if logado() && (request.auth.uid == uid || admin());
+      allow create: if logado() && request.auth.uid == uid && ok()
+        && !('certificado' in request.resource.data) && exists(/databases/$(db)/documents/cursos/$(curso));
+      allow update: if logado() && request.auth.uid == uid && ok()
+        && (request.resource.data.get('certificado', '') == resource.data.get('certificado', '')
+            || (!('certificado' in resource.data) && certificadoNovo()));
+    }
+
+    // Certificados: quem tem o código confere, ninguém lista.
+    match /certificados/{codigo} {
+      function certificadoOk() {
+        let c = request.resource.data;
+        let curso = get(/databases/$(db)/documents/cursos/$(c.curso)).data;
+        let caminho = /databases/$(db)/documents/usuarios/$(request.auth.uid)/progresso/$(c.curso);
+        let prova = get(caminho).data.modulos[curso.certificado.modulo];
+        return c.keys().hasOnly(['nome', 'curso', 'titulo', 'horas', 'nota', 'emitidoEm'])
+          && codigo.matches('[A-Z2-9]{12}')
+          && c.nome is string && c.nome.size() >= 3 && c.nome.size() <= 80
+          && curso.certificado.ativo == true
+          && c.titulo == curso.titulo && c.horas == curso.certificado.horas
+          && prova.concluido == true && c.nota == prova.nota
+          && c.emitidoEm == request.time
+          && getAfter(caminho).data.certificado == codigo
+          && !('certificado' in get(caminho).data)
+          && (admin() || temAcesso(c.curso));
+      }
+      allow get: if true;
+      allow create: if logado() && certificadoOk();
+      allow list, update, delete: if admin();
+    }
+
     match /acessos/{uid} {
       allow get: if logado() && request.auth.uid == uid;
       allow read, write: if admin();
