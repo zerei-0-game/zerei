@@ -87,6 +87,15 @@ service cloud.firestore {
             || (!('certificado' in resource.data) && certificadoNovo()));
     }
 
+    // Configurações do aluno: um documento 'geral' e um por curso.
+    match /usuarios/{uid}/ajustes/{id} {
+      allow read: if logado() && request.auth.uid == uid;
+      allow write: if logado() && request.auth.uid == uid
+        && (id == 'geral' || exists(/databases/$(db)/documents/cursos/$(id)))
+        && request.resource.data.keys().hasOnly(['valores'])
+        && request.resource.data.valores is map && request.resource.data.valores.size() <= 30;
+    }
+
     // Certificados: quem tem o código confere, ninguém lista.
     match /certificados/{codigo} {
       function certificadoOk() {

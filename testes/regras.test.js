@@ -129,3 +129,19 @@ test('certificado: só com acesso e prova concluída, um por curso, sem edição
   await assertFails(updateDoc(doc(como('assina'), 'certificados/' + A), { nome: 'Outra' }));
   await assertSucceeds(updateDoc(doc(como('chefe'), 'certificados/' + A), { nome: 'Fulana de Tal' }));
 });
+test('ajustes: cada um mexe só nos seus, e só em curso que existe', async () => {
+  const g = (u, p, d) => setDoc(doc(como(u), p), d), v = { valores: { idade: 'adulto' } };
+  await assertSucceeds(g('ana', 'usuarios/ana/ajustes/geral', v));
+  await assertSucceeds(g('ana', 'usuarios/ana/ajustes/excel', v));
+  await assertSucceeds(le('ana', 'usuarios/ana/ajustes/geral'));
+  await assertFails(g('ana', 'usuarios/ana/ajustes/nada', v));
+  await assertFails(g('ana', 'usuarios/ana/ajustes/geral', { ...v, extra: 1 }));
+  await assertFails(g('beto', 'usuarios/ana/ajustes/geral', v));
+  await assertFails(le('beto', 'usuarios/ana/ajustes/geral'));
+});
+test('curso em produção abre para quem o admin liberou', async () => {
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'cursos/avulso'), { status: 'em_breve' }));
+  await assertSucceeds(le('comprou', 'cursos/avulso/conteudo/m1'));
+  await assertFails(le('ana', 'cursos/avulso/conteudo/m1'));
+  await assertFails(le('assina', 'cursos/avulso/conteudo/m1'));
+});
