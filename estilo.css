@@ -83,8 +83,8 @@ label.marca-ok{display:flex;gap:10px;align-items:center;min-height:44px}input[ty
 .edita{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:28px;align-items:start}.edita aside{position:sticky;top:80px}
 @media(max-width:900px){.edita{grid-template-columns:minmax(0,1fr)}.edita aside{position:static;max-width:380px}}
 .modulo{background:#fff;border-radius:14px;padding:14px;display:grid;gap:10px;border:2px solid var(--linha)}
-.jogo{display:flex;flex-direction:column;height:calc(100vh - 60px);height:calc(100dvh - 60px)}
-.jogo>div{display:flex;gap:12px;align-items:center;padding:4px 16px;background:var(--suave)}
+.jogo{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;background:#fff}
+.jogo>div{display:flex;gap:12px;align-items:center;min-height:44px;padding:4px 16px;background:var(--suave)}
 .jogo iframe{flex:1;border:0;width:100%;background:#fff}
 .erro-txt{color:#a81245;font-weight:700}
 dialog{border:0;border-radius:22px;padding:24px;width:min(92vw,440px);color:var(--tinta)}dialog::backdrop{background:#2c1838bb}
