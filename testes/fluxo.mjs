@@ -54,9 +54,10 @@ try {
   await adm.setInputFiles('.modulo[data-i="1"] input[type=file]', '/tmp/fase.html');
   await adm.check('.modulo[data-i="0"] [data-c=gratis]');
   // Envio em lote: troca o módulo 2 e cria o 3, com um jogo que salva progresso
-  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Módulo ${n}: Fase ${n}"><h1 id="x"></h1><button id="b">zerar</button><script>
+  const ops = JSON.stringify([{ id: 'visual', titulo: 'Visual da planilha', texto: 'Escolha como a planilha aparece.', padrao: 'zerei', itens: [{ v: 'zerei', t: 'Estilo Zerei' }, { v: 'excel', t: 'Parecido com o Excel' }] }]).replaceAll('"', '&quot;');
+  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Módulo ${n}: Fase ${n}"><meta name="zerei:opcoes" content="${ops}"><h1 id="x"></h1><p id="k"></p><button id="tr" onclick="manda({ tipo: 'configurar', curso: { visual: 'zerei', invalido: 1 } })">trocar</button><button id="b">zerar</button><script>
     const manda = m => parent.postMessage({ zerei: 1, ...m }, '*'); let d = { n: 0 };
-    onmessage = e => { if (e.data.tipo === 'estado') { d = e.data.dados || d; x.textContent = 'oi ' + e.data.nome + ', vezes ' + d.n + ', comum ' + (e.data.comum?.t || 0); } };
+    onmessage = e => { if (e.data.config) k.textContent = JSON.stringify(e.data.config); if (e.data.tipo === 'estado') { d = e.data.dados || d; x.textContent = 'oi ' + e.data.nome + ', vezes ' + d.n + ', comum ' + (e.data.comum?.t || 0); } };
     b.onclick = () => { d.n++; manda({ tipo: 'salvar', dados: d, comum: { t: ${n} }, resumo: { feitas: 4, total: 4, estrelas: 3, concluido: true, nota: 9${n} } }); };
     manda({ tipo: 'pronto' });</script>`;
   for (const n of [2, 3]) await writeFile(`/tmp/modulo-${n}.html`, jogo(n));
@@ -90,7 +91,7 @@ try {
   await al.waitForSelector('text=Sua estante ainda está vazia'); await foto(al, 'aluno-vazio'); await semRolagem(al, 'meus cursos');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.reload();
   await al.waitForSelector('text=Jogar grátis'); await foto(al, 'aluno-curso'); await semRolagem(al, 'curso');
-  await al.click('text=Jogar grátis');
+  await al.click('text=Jogar grátis'); await al.waitForSelector('text=Quantos anos você tem?'); await al.screenshot({ path: FOTOS + '/idade.png' }); await al.click('dialog >> text=12 a 17 anos');
   await al.frameLocator('iframe').locator('text=fase rodando').waitFor();
   const m2 = await al.evaluate(async () => { const b = await import('./js/base.js'); const c = await b.ler('cursos', 'excel-do-zero-ao-avancado'); try { await b.ler('cursos', c.id, 'conteudo', c.modulos[1].id); return 'abriu'; } catch (e) { return e.code; } });
   assert.equal(m2, 'permission-denied');
@@ -114,7 +115,13 @@ try {
   await q.locator('text=oi Ana, vezes 0, comum 0').waitFor(); await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")');
   await q.locator('#b').click(); await voltar(); await al.waitForSelector('li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
   await al.click('li:nth-child(2) .btn'); await q.locator('text=oi Ana, vezes 2, comum 2').waitFor(); await voltar();
-  await al.click('li:nth-child(3) .btn'); await q.locator('text=vezes 0, comum 2').waitFor(); await q.locator('#b').click(); await voltar();
+  await al.click('li:nth-child(3) .btn');
+  const diz = t => q.locator('#k', { hasText: t }).waitFor();
+  await diz('{"geral":{"idade":"teen","letra":"normal","animacoes":true},"curso":{"visual":"zerei"}}');
+  await al.click('#engrenagem'); await al.click('dialog label:has-text("Parecido com o Excel")'); await diz('"visual":"excel"'); await al.screenshot({ path: FOTOS + '/janela.png' });
+  await al.click('dialog >> text=Geral'); await al.click('dialog label:has-text("Desligadas")'); await diz('"animacoes":false'); await al.click('#fecha');
+  await q.locator('#tr').click(); await diz('"curso":{"visual":"zerei"}');
+  await q.locator('text=vezes 0, comum 2').waitFor(); await q.locator('#b').click(); await voltar();
   await al.waitForSelector('text=Zere todos os módulos');
   // O módulo 1 vira um jogo que conclui: aí o certificado abre
   await writeFile('/tmp/modulo-1.html', jogo(1));
@@ -129,6 +136,8 @@ try {
   await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=3 de 3 módulos zerados'); await foto(al, 'aluno-cursos-progresso');
   await al.goto(B + 'membros.html#assinatura'); await al.click('#cancela'); await al.click('dialog [value=sim]');
   await al.waitForSelector('text=Cancelamento pedido'); await foto(al, 'aluno-assinatura'); await semRolagem(al, 'assinatura');
+  await al.goto(B + 'membros.html#ajustes'); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao:nth-child(1) label:nth-child(2) input')); assert.ok(await al.isChecked('.opcao:nth-child(3) label:nth-child(2) input')); await foto(al, 'ajustes'); await al.evaluate(() => { document.querySelector('#adm').hidden = false; }); await al.screenshot({ path: FOTOS + '/topo.png' }); assert.ok(await al.evaluate(() => [...document.querySelectorAll('.topo a, .topo button')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'menu apertado'); await semRolagem(al, 'ajustes');
+  await al.click('.guias a:nth-child(2)'); await al.click('label:has-text("Parecido com o Excel")'); await toast(al, 'Configuração salva'); await al.reload(); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao label:nth-child(2) input')); await foto(al, 'ajustes-curso');
   await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo');
   for (const h of ['cursos', 'alunos', 'pedidos', 'site', 'curso/excel-do-zero-ao-avancado']) { await adm.setViewportSize({ width: 390, height: 850 }); await adm.goto(B + 'admin.html#' + h); await adm.waitForTimeout(500); await semRolagem(adm, 'admin ' + h); }
   assert.deepEqual(erros, []);

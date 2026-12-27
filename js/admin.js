@@ -1,4 +1,5 @@
 import { $, $$, esc, reais, data, fb, db, ler, lista, usuario, ehAdmin, aviso, acao, perguntar, capa, preco, temPreco, CORES } from './base.js';
+import { opcoesDoJogo } from './ajustes.js';
 
 const tela = $('#tela');
 const NOME = { mensal: 'Plano mensal', anual: 'Plano anual' };
@@ -90,7 +91,7 @@ function ligarEditor(id, c) {
   const campos = () => {
     const d = new FormData(f);
     return { titulo: d.get('titulo').trim(), resumo: d.get('resumo').trim(), descricao: d.get('descricao').trim(), status: d.get('status'), preco: numero(d.get('preco')),
-      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, capa: c.capa || '' };
+      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), ...(c.opcoes ? { opcoes: c.opcoes } : {}), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, capa: c.capa || '' };
   };
   const previa = () => {
     const d = campos();
@@ -154,6 +155,7 @@ function ligarEditor(id, c) {
       while (c.modulos.length < n) c.modulos.push({ ...novoModulo(), titulo: `Módulo ${c.modulos.length + 1}` });
       const m = c.modulos[n - 1], html = await a.text(), doc = new DOMParser().parseFromString(html, 'text/html'), meta = k => doc.querySelector(`meta[name="zerei:${k}"]`)?.content?.trim();
       conteudos.set(m.id, html);
+      c.opcoes = opcoesDoJogo(meta('opcoes')) || c.opcoes;
       Object.assign(m, { temConteudo: true, titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
     }
     mudou();

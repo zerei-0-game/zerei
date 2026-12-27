@@ -1,5 +1,6 @@
 import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, temPreco, linkSeguro } from './base.js';
 import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado } from './progresso.js';
+import { GERAIS, completar, lerAjustes, salvarAjustes, desenhar, janela, perguntarIdade } from './ajustes.js';
 
 const tela = $('#tela');
 const u = await usuario;
@@ -28,9 +29,10 @@ async function rota() {
   $$('#abas a').forEach(a => a.classList.toggle('aqui', a.hash === '#' + t));
   const n = ++vez, fecha = sair;
   sair = null;
+  $$('dialog.ajustes').forEach(d => d.remove());
   await fecha?.();
   if (n !== vez) return;
-  const f = { cursos: meus, vitrine, assinatura, conta, curso: () => mod ? jogar(id, mod) : curso(id) }[t] || meus;
+  const f = { cursos: meus, vitrine, assinatura, conta, ajustes: () => ajustes(id), curso: () => mod ? jogar(id, mod) : curso(id) }[t] || meus;
   try {
     const depois = await f();
     if (n !== vez) return;
@@ -80,7 +82,7 @@ async function curso(id) {
     : r.zerado ? `<form class="vazio" id="cert"><h2>Você zerou este curso!</h2><p>Confira seu nome completo. Depois de emitido, ele não muda.</p><label style="width:100%;max-width:460px">Nome no certificado<input id="cnome" minlength="3" maxlength="80" required autocomplete="name" value="${esc(u.displayName)}"></label><button class="btn">Emitir certificado</button></form>`
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>
-    <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b style="font:800 26px 'Baloo 2',sans-serif">${esc(preco(c))}</b>`}${botao}</div>
+    <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b style="font:800 26px 'Baloo 2',sans-serif">${esc(preco(c))}</b>`}${botao}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
     ${!livre && c.noPlano && (planos.mensal?.ativo || planos.anual?.ativo) ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}</div>
     <div style="border-radius:20px;overflow:hidden">${capa(c)}</div></div>
     ${mods.length ? `<div class="pilha"><h2>Módulos</h2><ol class="lista">${mods.map(linha).join('')}</ol></div>` : ''}${cert}</div>`;
@@ -114,11 +116,17 @@ async function jogar(id, mod) {
   const aula = await ler('cursos', id, 'conteudo', mod).catch(e => { if (e.code !== 'permission-denied') throw e; });
   if (!aula?.html) return { html: `<div class="painel"><h1>Fase bloqueada</h1><p>Libere o curso para jogar esta fase.</p><a class="btn" style="justify-self:start" href="#curso/${esc(id)}">Voltar para o curso</a></div>` };
   // Se o progresso não carregar, a tela dá erro em vez de abrir zerada e gravar por cima.
-  const prog = await abrirProgresso(u, id, mod);
-  return { html: `<div class="jogo"><div><a href="#curso/${esc(id)}">Voltar</a><b class="cresce">${esc(m?.titulo || '')}</b><span class="fino" id="salvo" role="status"></span></div><iframe title="Fase do curso" sandbox="allow-scripts allow-popups allow-downloads allow-modals" allow="fullscreen"></iframe></div>`,
-    liga: () => {
+  const [prog, cfg] = await Promise.all([abrirProgresso(u, id, mod), lerAjustes(u, c)]);
+  return { html: `<div class="jogo"><div><a href="#curso/${esc(id)}">Voltar</a><b class="cresce">${esc(m?.titulo || '')}</b><span class="fino" id="salvo" role="status"></span><button id="engrenagem">Configurações</button></div><iframe title="Fase do curso" sandbox="allow-scripts allow-popups allow-downloads allow-modals" allow="fullscreen"></iframe></div>`,
+    liga: async () => {
       const q = $('.jogo iframe');
-      sair = ligarJogo(q, prog, (u.displayName || '').split(' ')[0], t => { if ($('#salvo')) $('#salvo').textContent = t; });
+      const jogo = ligarJogo(q, prog, (u.displayName || '').split(' ')[0], t => { if ($('#salvo')) $('#salvo').textContent = t; }, cfg, v => {
+        cfg.curso = completar(c.opcoes, { ...cfg.curso, ...v });
+        acao(null, () => salvarAjustes(u, id, c.opcoes, cfg.curso));
+      });
+      sair = jogo.sair;
+      $('#engrenagem').onclick = () => janela(u, c, cfg, jogo.mudou);
+      if (cfg.semIdade) await perguntarIdade(u, cfg);
       q.srcdoc = aula.html;
     } };
 }
@@ -148,6 +156,13 @@ async function assinatura() {
       rota();
     });
   } };
+}
+
+async function ajustes(id) {
+  const cs = (await cursosDaVitrine()).filter(c => c.opcoes?.length && pode(c)), c = cs.find(c => c.id === id), v = await lerAjustes(u, c);
+  return { html: `<div class="painel"><h1>Configurações</h1>${cs.length ? `<nav class="guias" aria-label="Configurações"><a href="#ajustes" ${c ? '' : 'aria-current="page"'}>Geral</a>${cs.map(x => `<a href="#ajustes/${esc(x.id)}" ${x === c ? 'aria-current="page"' : ''}>${esc(x.titulo)}</a>`).join('')}</nav>` : ''}
+    <p>${c ? 'Valem só para este curso.' : 'Valem para todos os cursos.'}</p><div class="opcoes" id="ops"></div></div>`,
+  liga: () => desenhar($('#ops'), u, c ? c.id : 'geral', c ? c.opcoes : GERAIS, c ? v.curso : v.geral) };
 }
 
 async function conta() {

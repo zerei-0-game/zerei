@@ -1,7 +1,9 @@
 // Progresso do aluno e certificado.
 // Conversa com o jogo por postMessage, sempre com zerei: 1:
 //   jogo -> site  { tipo: 'pronto' }
-//   site -> jogo  { tipo: 'estado', nome, dados, comum }
+//   site -> jogo  { tipo: 'estado', nome, dados, comum, config: { geral: { idade, letra, animacoes }, curso: { ... } } }
+//   site -> jogo  { tipo: 'config', config }         quando a pessoa muda uma configuração com o jogo aberto
+//   jogo -> site  { tipo: 'configurar', curso: {} }  quando muda uma configuração do curso dentro do jogo
 //   jogo -> site  { tipo: 'salvar', dados, comum, resumo: { feitas, total, estrelas, concluido, nota } }
 //   site -> jogo  { tipo: 'salvo' } ou { tipo: 'erro' }
 import { fb, db, ler } from './base.js';
@@ -57,11 +59,13 @@ export async function abrirProgresso(u, curso, mod) {
   };
 }
 
-export function ligarJogo(quadro, prog, nome, dizer) {
+export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar) {
   const manda = m => quadro.contentWindow?.postMessage({ zerei: 1, ...m }, '*');
+  const config = () => ({ geral: cfg.geral, curso: cfg.curso });
   const ouve = e => {
     if (e.source !== quadro.contentWindow || e.data?.zerei !== 1) return;
-    if (e.data.tipo === 'pronto') manda({ tipo: 'estado', nome, dados: prog.dados, comum: prog.comum });
+    if (e.data.tipo === 'pronto') manda({ tipo: 'estado', nome, dados: prog.dados, comum: prog.comum, config: config() });
+    if (e.data.tipo === 'configurar' && e.data.curso) { configurar(e.data.curso); manda({ tipo: 'config', config: config() }); }
     if (e.data.tipo === 'salvar') {
       try { prog.salvar(e.data); prog.dados = e.data.dados; prog.comum = e.data.comum ?? prog.comum; dizer('Salvando…'); }
       catch (x) { console.error(x); dizer('Não salvou'); manda({ tipo: 'erro' }); }
@@ -71,12 +75,13 @@ export function ligarJogo(quadro, prog, nome, dizer) {
   const some = () => { if (document.visibilityState === 'hidden') prog.enviar(); };
   addEventListener('message', ouve);
   addEventListener('visibilitychange', some);
-  return () => {
+  const sair = () => {
     removeEventListener('message', ouve);
     removeEventListener('visibilitychange', some);
     // Sem internet a gravação fica esperando; não prende a pessoa na tela (a cópia está no aparelho).
     return Promise.race([prog.enviar(), new Promise(r => setTimeout(r, 2500))]);
   };
+  return { sair, mudou: () => manda({ tipo: 'config', config: config() }) };
 }
 
 export function resumoDoCurso(c, p) {
