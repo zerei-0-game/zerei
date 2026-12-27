@@ -61,6 +61,8 @@ label{font-weight:700;display:grid;gap:5px}
 input:not([type=checkbox],[type=color]),select,textarea{width:100%;min-height:48px;border:2px solid var(--tinta);border-radius:12px;background:#fff;padding:8px 12px;font-weight:400}
 textarea{min-height:96px;resize:vertical}
 label.marca-ok{display:flex;gap:10px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--rosa);flex:none}
+.campo{display:grid;gap:5px}.senha{position:relative}.senha input{padding-right:54px!important}
+#olho{position:absolute;right:2px;top:2px;width:48px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:10px}#olho[aria-pressed=true] .risco{display:none}
 .duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
 .entrada{background:var(--sol);display:grid;place-items:center;padding:32px 16px}
 .entrada>div{background:#fff;width:100%;max-width:430px;border-radius:24px;padding:26px 22px;box-shadow:0 8px 0 #d9a20f}

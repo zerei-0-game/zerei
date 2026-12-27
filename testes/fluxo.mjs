@@ -29,6 +29,8 @@ const semRolagem = async (p, n) => assert.ok(await p.evaluate(() => document.doc
 const criar = async (p, nome, email) => {
   await p.goto(B + 'entrar.html?novo=1');
   await p.fill('#nome', nome); await p.fill('#email', email); await p.fill('#senha', 'teste-123');
+  await p.click('#olho'); assert.equal(await p.getAttribute('#senha', 'type'), 'text'); await foto(p, 'entrar');
+  await p.click('#olho'); assert.equal(await p.getAttribute('#senha', 'type'), 'password');
   await p.click('#enviar'); await p.waitForURL(/membros/); await p.waitForSelector('h1');
 };
 const toast = async (p, t) => { await p.waitForFunction(x => document.querySelector('#aviso')?.textContent.includes(x), t); await p.evaluate(() => document.querySelector('#aviso').textContent = ''); };

@@ -19,6 +19,12 @@ function pinta() {
 pinta();
 usuario.then(u => u && ir());
 $('#troca').onclick = () => { novo = !novo; pinta(); };
+$('#olho').onclick = () => {
+  const ver = $('#senha').type === 'password';
+  $('#senha').type = ver ? 'text' : 'password';
+  $('#olho').setAttribute('aria-pressed', ver);
+  $('#olho').setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha');
+};
 $('#google').onclick = e => acao(e.currentTarget, async () => {
   await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
   ir();
