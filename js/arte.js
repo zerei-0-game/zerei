@@ -1,50 +1,36 @@
-// Personagens da Festa Boa, os mesmos do jogo.
-const boca={
-  feliz:'<path d="M44 73q8 10 16 0z" fill="#7a1631"/>',
-  normal:'<path d="M45 75q7 4 14 0" fill="none" stroke="#7a1631" stroke-width="2.5" stroke-linecap="round"/>',
-  susto:'<ellipse cx="52" cy="76" rx="5" ry="6" fill="#7a1631"/>',
-  bravo:'<path d="M45 78q7-6 14 0" fill="none" stroke="#7a1631" stroke-width="2.5" stroke-linecap="round"/>'};
-const sobr={feliz:[45,45,45,45],normal:[47,47,47,47],susto:[42,40,40,42],bravo:[45,50,50,45]};
-export function pessoa(q,h){
-  const c=q==='celia',p=c?'#c98458':'#8a5230',ps=c?'#b06d43':'#6f3f22',cb=c?'#d9d5de':'#2b1712',r=c?'#d81e5b':'#1f5fbf',rs=c?'#a81245':'#17478f',s=sobr[h];
-  return `<svg width="104" height="128" viewBox="0 0 104 128" role="img" aria-label="${c?'Dona Célia':'Beto'}">
-  ${c?`<circle cx="52" cy="14" r="12" fill="${cb}"/><path d="M24 60q-4-42 28-42t28 42z" fill="${cb}"/>`
-     :`<g fill="${cb}"><circle cx="30" cy="36" r="11"/><circle cx="40" cy="25" r="12"/><circle cx="55" cy="22" r="13"/><circle cx="69" cy="28" r="11"/><circle cx="75" cy="40" r="9"/></g>`}
-  <path d="M8 128q0-32 30-34h28q30 2 30 34z" fill="${r}"/><path d="M66 94q30 2 30 34H74q4-20-8-34z" fill="${rs}"/>
-  <path d="M42 80h20v14q-10 12-20 0z" fill="${ps}"/>
-  ${c?'<path d="M38 94l14 16 14-16 5 3-19 25-19-25z" fill="#fff"/>':'<path d="M40 93l12 12 12-12 6 5-13 14-5-6-5 6-13-14z" fill="#ffcb2e"/>'}
-  <path d="M29 50q0-24 23-24t23 24q0 36-23 38-23-2-23-38z" fill="${p}"/><path d="M66 31q9 7 9 19 0 36-23 38 18-10 18-36 0-13-4-21z" fill="${ps}" opacity=".55"/>
-  <circle cx="28" cy="57" r="5" fill="${p}"/><circle cx="76" cy="57" r="5" fill="${ps}"/>
-  ${c?`<path d="M29 48q6-20 28-18 14 2 18 16-20-2-26-9-6 9-20 11z" fill="${cb}"/>`:`<path d="M29 58q2 28 23 32 21-4 23-32-3 14-10 12-13-5-26 0-7 2-10-12z" fill="${cb}"/>`}
-  <ellipse cx="42" cy="56" rx="3.2" ry="${h==='susto'?5:4}" fill="#1c0f14"/><ellipse cx="62" cy="56" rx="3.2" ry="${h==='susto'?5:4}" fill="#1c0f14"/><circle cx="43" cy="54.500" r="1.100" fill="#fff"/><circle cx="63" cy="54.500" r="1.100" fill="#fff"/>
-  <path d="M36 ${s[0]}L47 ${s[1]}M57 ${s[2]}L68 ${s[3]}" stroke="${c?'#8c8494':cb}" stroke-width="3" stroke-linecap="round"/>
-  ${c?'<g fill="none" stroke="#2c1838" stroke-width="2.200"><circle cx="42" cy="56" r="8.500"/><circle cx="62" cy="56" r="8.500"/><path d="M50.500 55q1.500-1.500 3 0"/></g>':''}
-  <path d="M52 60q4 6-1 7" fill="none" stroke="${ps}" stroke-width="2" stroke-linecap="round"/>
-  <g>${c?boca[h]:boca[h].replaceAll('#7a1631','#ffd9c9')}</g></svg>`}
+// O mapa do mundo da Zerei: cada ilha é um curso, e o caminho leva até a bandeira.
+const T = '#2c1838', TR = `stroke="${T}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
 
-const estrela = (x, y, r) => `<path transform="translate(${x} ${y}) scale(${r / 11}) translate(-12 -12)" d="M12 1.8l3.1 6.6 7.2.9-5.300 5 1.400 7.200L12 18l-6.400 3.500L7 14.300l-5.300-5 7.200-.9z" fill="#fff" stroke="#2c1838" stroke-width="1.600" stroke-linejoin="round"/>`;
+function ilha(x, y, r, feita) {
+  const h = r * .36;
+  return `<ellipse cx="${x}" cy="${y + 34}" rx="${r + 16}" ry="${h + 10}" fill="#4f8be0"/>
+  <path d="M${x - r} ${y}v22a${r} ${h} 0 0 0 ${2 * r} 0v-22z" fill="#d99a1c"/><path d="M${x + r * .35} ${y + h * .9}v24a${r} ${h} 0 0 0 ${r * .65} -${h * .9 + 2}v-22z" fill="#b87b0c"/>
+  <ellipse cx="${x}" cy="${y}" rx="${r}" ry="${h}" fill="#ffe48f"/><ellipse cx="${x - 3}" cy="${y - 3}" rx="${r - 13}" ry="${h - 7}" fill="${feita ? '#ffcb2e' : '#fff3c8'}"/>`;
+}
+const em = (x, y, s, d) => `<g transform="translate(${x} ${y}) scale(${s})">${d}</g>`;
 
-// A planilha vira fase: as barras do gráfico são as plataformas.
-export function fase() {
-  const cw = 104, x0 = 40, base = 520, alt = [92, 164, 132, 238, 304];
-  const cores = ['#1f5fbf', '#1f5fbf', '#1f5fbf', '#1f5fbf', '#d81e5b'], som = ['#17478f', '#17478f', '#17478f', '#17478f', '#a81245'];
-  const val = ['120', '215', '172', '310', '=SOMA'];
-  let g = '';
-  for (let c = 0; c <= 6; c++) g += `M${x0 + c * cw} 40V${base}`;
-  for (let r = 0; r <= 8; r++) g += `M0 ${40 + r * 60}H680`;
-  return `<svg viewBox="0 0 680 560" role="img" aria-label="Beto pula de barra em barra num gráfico de planilha, juntando estrelas até a bandeira, enquanto Dona Célia espera no começo">
-  <path d="M0 0h680v560H0z" fill="#fff"/><path d="M0 0h680v40H0zM0 40h40v480H0z" fill="#f0e9f4"/><path d="${g}" stroke="#d9d3df" stroke-width="2"/>
-  <g font-family="Nunito Sans,sans-serif" font-weight="800" font-size="17" fill="#2c1838" text-anchor="middle">
-    ${'ABCDEF'.split('').map((l, i) => `<text x="${x0 + i * cw + 52}" y="26">${l}</text>`).join('')}
-    ${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<text x="20" y="${76 + (n - 1) * 60}">${n}</text>`).join('')}</g>
-  <path d="M0 520h680v40H0z" fill="#2c1838"/>
-  ${alt.map((h, i) => { const x = x0 + (i + 1) * cw + 6, y = base - h, w = cw - 12;
-    return `<path d="M${x} ${y}h${w}v${h}h-${w}z" fill="${cores[i]}"/><path d="M${x + w - 22} ${y}h22v${h}h-22z" fill="${som[i]}"/><path d="M${x - 5} ${y}h${w + 10}v14h-${w + 10}z" fill="#ffcb2e" stroke="#2c1838" stroke-width="3"/>
-    <text x="${x + w / 2}" y="${base - 18}" font-family="Baloo 2,sans-serif" font-weight="800" font-size="${i === 4 ? 20 : 24}" fill="#fff" text-anchor="middle">${val[i]}</text>`; }).join('')}
-  <path d="M196 370Q240 270 306 262" fill="none" stroke="#2c1838" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>
-  ${estrela(304, 330, 17)}${estrela(512, 244, 17)}
-  <path d="M612 216V72" stroke="#2c1838" stroke-width="7" stroke-linecap="round"/><path d="M609 74q-34-14-62 4t-54 2v56q28 14 54-4t62 0z" fill="#d81e5b" stroke="#2c1838" stroke-width="3" stroke-linejoin="round"/>
-  <text x="552" y="116" font-family="Baloo 2,sans-serif" font-weight="800" font-size="24" fill="#fff" text-anchor="middle">Zerei!</text>
-  <g transform="translate(36 392)">${pessoa('celia', 'feliz')}</g>
-  <g transform="translate(322 92) rotate(8 52 64)"><path d="M30 122l-22 34M66 122l10 26 26 8" fill="none" stroke="#2c1838" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 156l-14 6M102 156l4-14" stroke="#d81e5b" stroke-width="15" stroke-linecap="round"/><path d="M14 112l-26-22M90 112l24-30" stroke="#1f5fbf" stroke-width="17" stroke-linecap="round"/><circle cx="-14" cy="88" r="9" fill="#8a5230"/><circle cx="116" cy="80" r="9" fill="#8a5230"/>${pessoa('beto', 'feliz')}</g></svg>`;
+// Objetos desenhados com a base no ponto 0,0.
+const notebook = `<path d="M-46-70h92v58h-92z" fill="${T}" ${TR}/><path d="M-38-62h76v43h-76z" fill="#fff"/><path d="M-14-52l-12 11 12 11M14-52l12 11-12 11M5-55l-10 28" fill="none" stroke="#d81e5b" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M-60-12h120l-7 13h-106z" fill="#c9bfd2" ${TR}/>`;
+const socorro = `<path d="M-18-62v-13h36v13" fill="none" stroke="${T}" stroke-width="9" stroke-linejoin="round"/><rect x="-48" y="-62" width="96" height="64" rx="10" fill="#d81e5b" ${TR}/><path d="M28-60h10q8 0 8 8v44q0 8-8 8h-10z" fill="#a81245"/><circle cy="-30" r="21" fill="#fff"/><path d="M-5-44h10v9h9v10h-9v9h-10v-9h-9v-10h9z" fill="#d81e5b"/>`;
+const livro = `<path d="M0-56q-26-15-56-7v56q30-8 56 7 26-15 56-7v-56q-30-8-56 7z" fill="#fff" ${TR}/><path d="M0-56q26-15 56-7v56q-30-8-56 7z" fill="#efe7f4" ${TR}/><path d="M-43-46q16-2 30 5M-43-32q16-2 30 5M13-41q14-7 30-5M13-27q14-7 30-5" fill="none" stroke="#1f5fbf" stroke-width="5" stroke-linecap="round"/>`;
+const moeda = (x, y) => `<path d="M${x - 24} ${y - 9}v9a24 9 0 0 0 48 0v-9z" fill="#e8a500" ${TR}/><ellipse cx="${x}" cy="${y - 9}" rx="24" ry="9" fill="#ffcb2e" ${TR}/>`;
+const moedas = [0, 1].map(i => moeda(27, -4 - i * 13)).join('') + [0, 1, 2, 3].map(i => moeda(-22, -2 - i * 13)).join('');
+const grafico = `<rect x="-52" y="-78" width="104" height="78" rx="9" fill="#fff" ${TR}/><path d="M-36-12v-20M-12-12v-34M12-12v-26M36-12v-50" stroke="#1f5fbf" stroke-width="14"/><path d="M36-12v-50" stroke="#d81e5b" stroke-width="14"/>`;
+const trofeu = `<path d="M-30-88h-24q0 36 32 38M30-88h24q0 36-32 38" fill="none" stroke="${T}" stroke-width="13" stroke-linecap="round"/><path d="M-30-88h-24q0 36 32 38M30-88h24q0 36-32 38" fill="none" stroke="#ffcb2e" stroke-width="5" stroke-linecap="round"/><path d="M-9-40h18v24h-18z" fill="#e8a500" ${TR}/><path d="M-34-102h68q4 66-34 68-38-2-34-68z" fill="#ffcb2e" ${TR}/><path d="M12-100h20q3 58-26 64 12-24 6-64z" fill="#e8a500"/><path d="M-28-18h56v18h-56z" fill="${T}" ${TR}/><path d="M0-88l5.500 11 12 1.700-8.700 8.500 2 12L0-60.500l-10.800 5.700 2-12-8.700-8.500 12-1.700z" fill="#fff"/>`;
+const peao = `<ellipse cy="2" rx="32" ry="9" fill="${T}" opacity=".25"/><path d="M-27 0q0-13 11-19 9-12 8-27h16q-1 15 8 27 11 6 11 19 0 7-27 7t-27-7z" fill="#d81e5b" ${TR}/><path d="M8-44q-1 14 8 25 9 6 9 18 0 4-13 5 5-24-12-48z" fill="#a81245"/><circle cy="-66" r="27" fill="#d81e5b" ${TR}/><path d="M12-88a25 25 0 0 1-8 47 34 34 0 0 0 8-47z" fill="#a81245"/><path d="M-9-72v7M7-72v7" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M-9-57q8 8 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`;
+const bandeira = `<path d="M0 0v-128" stroke="${T}" stroke-width="7" stroke-linecap="round"/><path d="M3-126q30-13 56 3t54 2v50q-28 14-54-2t-56-3z" fill="#d81e5b" ${TR}/><text x="58" y="-88" font-family="Baloo 2,sans-serif" font-weight="800" font-size="25" fill="#fff" text-anchor="middle">Zerei!</text>`;
+const onda = (x, y) => `<path d="M${x} ${y}q10-9 20 0t20 0" fill="none" stroke="#7fb0f2" stroke-width="4" stroke-linecap="round"/>`;
+
+export function mapa() {
+  return `<svg viewBox="0 0 680 580" role="img" aria-label="Mapa de um jogo: um caminho liga ilhas com um notebook, uma maleta de primeiros socorros, um livro, moedas e um gráfico até um troféu com a bandeira Zerei">
+  <path d="M0 0h680v580H0z" fill="#1f5fbf"/><path d="M0 0h680v190Q520 250 340 205T0 235z" fill="#2f70d2"/>
+  ${[[40, 330], [250, 380], [600, 250], [470, 540], [30, 545], [230, 60], [60, 60], [440, 325], [612, 520]].map(p => onda(...p)).join('')}
+  <path d="M128 470C230 540 300 520 362 482S520 470 562 392 470 300 340 300 150 310 118 222 300 110 500 178" fill="none" stroke="#fff" stroke-width="10" stroke-dasharray="1 22" stroke-linecap="round"/>
+  ${ilha(500, 176, 122)}${em(462, 176, 1.080, trofeu)}${em(538, 184, .95, bandeira)}
+  ${ilha(124, 214, 82)}${em(124, 220, 1, grafico)}
+  ${ilha(328, 306, 78)}${em(326, 312, 1, moedas)}
+  ${ilha(560, 390, 86)}${em(560, 396, 1.050, livro)}
+  ${ilha(350, 490, 106, 1)}${em(312, 492, 1, socorro)}${em(404, 500, 1.050, peao)}
+  ${ilha(124, 462, 92, 1)}${em(124, 470, 1.050, notebook)}
+  </svg>`;
 }

@@ -48,11 +48,8 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .lados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
 @media(max-width:800px){.lados{grid-template-columns:minmax(0,1fr)}}
 .roxo{background:var(--tinta);color:#fff}.areia{background:var(--areia)}
-.ficha{background:#fff;color:var(--tinta);border-radius:20px;padding:22px;display:grid;gap:12px;box-shadow:0 8px 0 var(--rosa)}
-.ficha code{font:800 clamp(20px,2.4vw,26px) "Nunito Sans",sans-serif;color:var(--rosa)}
-.ficha dl{margin:0;display:grid;gap:10px}.ficha dt{font-weight:800}.ficha dd{margin:0}
-.passos{list-style:none;margin:0;padding:0;display:grid;gap:18px}
-.passos li{display:grid;gap:2px}.passos h3{color:var(--rosa)}
+.passos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:24px clamp(24px,4vw,56px)}
+.passos li{display:grid;gap:6px;align-content:start;border-top:6px dotted var(--sol);padding-top:18px}.passos h3{color:var(--sol);font-size:28px}
 .planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px;max-width:760px}
 .plano{background:#fff;border-radius:20px;padding:22px;display:grid;gap:10px;align-content:start;box-shadow:0 0 0 2px var(--tinta),0 7px 0 var(--tinta)}
 .plano b.valor{font:800 38px/1 "Baloo 2",sans-serif}

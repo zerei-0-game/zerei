@@ -123,12 +123,15 @@ function ligarEditor(id, c) {
   };
   $('#mods').onchange = async e => {
     if (e.target.dataset.a !== 'arquivo' || !e.target.files[0]) return;
-    const arq = e.target.files[0], m = c.modulos[e.target.closest('.modulo').dataset.i];
+    const arq = e.target.files[0], cartao = e.target.closest('.modulo'), m = c.modulos[cartao.dataset.i];
     if (arq.size > 900_000) { e.target.value = ''; return aviso('O arquivo passa de 900 KB. Divida o módulo em partes menores.', true); }
     conteudos.set(m.id, await arq.text());
     m.temConteudo = true;
     mudou();
-    modulos();
+    // Só troca o selo: redesenhar a lista perderia outro arquivo escolhido neste instante.
+    const selo = $('.selo', cartao);
+    selo.className = 'selo on';
+    selo.textContent = 'Novo arquivo, falta salvar';
   };
   $('#mais').onclick = () => { c.modulos.push({ id: 'm' + Date.now().toString(36), titulo: '', resumo: '', temConteudo: false, gratis: false }); mudou(); modulos(); $('#mods .modulo:last-child input').focus(); };
   $('#cor').onchange = mudou;

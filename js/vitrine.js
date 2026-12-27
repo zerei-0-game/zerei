@@ -1,7 +1,7 @@
 import { $, esc, reais, ler, cursosDaVitrine, usuario, capa, preco, temPreco } from './base.js';
-import { fase } from './arte.js';
+import { mapa } from './arte.js';
 
-$('#arte').innerHTML = fase();
+$('#arte').innerHTML = mapa();
 
 usuario.then(u => {
   if (!u) return;
