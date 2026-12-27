@@ -73,7 +73,10 @@ async function editar(id) {
     <label>Link de pagamento (opcional, começa com https://)<input name="linkPagamento" type="url" pattern="https://.*" value="${esc(c.linkPagamento)}"></label>
     <label class="marca-ok"><input type="checkbox" name="noPlano" ${c.noPlano ? 'checked' : ''}>Faz parte da assinatura</label>
     <h2>Módulos</h2><div class="pilha" id="mods"></div>
-    <button class="btn claro peq" type="button" id="mais" style="justify-self:start">Adicionar módulo</button>
+    <div class="linha"><button class="btn claro peq" type="button" id="mais">Adicionar módulo</button></div>
+    <label class="bloco">Enviar vários jogos de uma vez<span class="fino">Escolha os arquivos modulo-1.html, modulo-2.html e assim por diante. O número diz qual é o módulo.</span><input type="file" id="varios" multiple accept=".html,text/html"></label>
+    <h2>Certificado</h2><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
+    <div class="duas"><label>Carga horária (horas)<input name="choras" type="number" min="1" max="999" value="${esc(c.certificado?.horas ?? '')}"></label><label>Módulo da prova final<select name="cmod" id="cmod"></select></label></div>
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
   <aside class="pilha"><h3>Capa</h3><div class="curso" style="pointer-events:none"><div id="pcapa"></div><div class="corpo"><h3 id="ptit"></h3><p id="pres"></p><div class="pe"><b class="valor" id="ppre"></b></div></div></div>
     <label>Cor<select id="cor">${Object.keys(CORES).map(k => `<option ${c.cor === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
@@ -86,7 +89,7 @@ function ligarEditor(id, c) {
   const campos = () => {
     const d = new FormData(f);
     return { titulo: d.get('titulo').trim(), resumo: d.get('resumo').trim(), descricao: d.get('descricao').trim(), status: d.get('status'), preco: numero(d.get('preco')),
-      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), cor: $('#cor').value, capa: c.capa || '' };
+      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, capa: c.capa || '' };
   };
   const previa = () => {
     const d = campos();
@@ -97,7 +100,13 @@ function ligarEditor(id, c) {
     $('#semimg').hidden = !d.capa;
   };
   const mudou = () => { sujo = true; previa(); };
+  const prova = () => {
+    const v = $('#cmod').value || c.certificado?.modulo || c.modulos.at(-1)?.id;
+    $('#cmod').innerHTML = c.modulos.map((m, i) => `<option value="${esc(m.id)}" ${m.id === v ? 'selected' : ''}>${i + 1}. ${esc(m.titulo)}</option>`).join('');
+  };
+  const novoModulo = () => ({ id: 'm' + crypto.randomUUID().slice(0, 8), titulo: '', resumo: '', temConteudo: false, gratis: false });
   const modulos = () => {
+    prova();
     $('#mods').innerHTML = c.modulos.map((m, i) => `<div class="modulo" data-i="${i}"><div class="linha entre"><b>Módulo ${i + 1}</b><span>
       <button class="txt" type="button" data-a="sobe" ${i ? '' : 'disabled'} aria-label="Subir módulo ${i + 1}">Subir</button><button class="txt" type="button" data-a="desce" ${i < c.modulos.length - 1 ? '' : 'disabled'} aria-label="Descer módulo ${i + 1}">Descer</button><button class="txt erro-txt" type="button" data-a="tira" aria-label="Remover módulo ${i + 1}">Remover</button></span></div>
       <label>Nome<input data-c="titulo" maxlength="100" value="${esc(m.titulo)}"></label><label>O que a pessoa aprende<input data-c="resumo" maxlength="300" value="${esc(m.resumo)}"></label>
@@ -110,6 +119,7 @@ function ligarEditor(id, c) {
   f.oninput = e => {
     const m = c.modulos[e.target.closest('.modulo')?.dataset.i], k = e.target.dataset.c;
     if (m && k) m[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (k === 'titulo') prova();
     mudou();
   };
   $('#mods').onclick = e => {
@@ -133,7 +143,23 @@ function ligarEditor(id, c) {
     selo.className = 'selo on';
     selo.textContent = 'Novo arquivo, falta salvar';
   };
-  $('#mais').onclick = () => { c.modulos.push({ id: 'm' + Date.now().toString(36), titulo: '', resumo: '', temConteudo: false, gratis: false }); mudou(); modulos(); $('#mods .modulo:last-child input').focus(); };
+  $('#mais').onclick = () => { c.modulos.push(novoModulo()); mudou(); modulos(); $('#mods .modulo:last-child input').focus(); };
+  // O arquivo pode trazer nome e resumo: <meta name="zerei:titulo" content="..."> e zerei:resumo.
+  $('#varios').onchange = e => acao(null, async () => {
+    const arqs = [...e.target.files].map(a => [+(a.name.match(/modulo-?(\d+)/i)?.[1] || 0), a]).sort((x, y) => x[0] - y[0]);
+    e.target.value = '';
+    const ruim = arqs.find(([n, a]) => n < 1 || n > 60 || a.size > 900_000);
+    if (ruim) return aviso(ruim[1].size > 900_000 ? `${ruim[1].name} passa de 900 KB.` : `${ruim[1].name} não tem o número do módulo no nome.`, true);
+    for (const [n, a] of arqs) {
+      while (c.modulos.length < n) c.modulos.push({ ...novoModulo(), titulo: `Módulo ${c.modulos.length + 1}` });
+      const m = c.modulos[n - 1], html = await a.text(), doc = new DOMParser().parseFromString(html, 'text/html'), meta = k => doc.querySelector(`meta[name="zerei:${k}"]`)?.content?.trim();
+      conteudos.set(m.id, html);
+      Object.assign(m, { temConteudo: true, titulo: (meta('titulo') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
+    }
+    mudou();
+    modulos();
+    aviso(`${arqs.length} ${arqs.length === 1 ? 'arquivo pronto' : 'arquivos prontos'}. Falta salvar o curso.`);
+  });
   $('#cor').onchange = mudou;
   $('#semimg').onclick = () => { c.capa = ''; $('#img').value = ''; mudou(); };
   $('#img').onchange = e => acao(null, async () => {
@@ -145,12 +171,17 @@ function ligarEditor(id, c) {
     const d = campos();
     if (c.modulos.some(m => !m.titulo.trim())) return aviso('Tem módulo sem nome.', true);
     if (d.status === 'publicado' && !d.preco && !await perguntar('Publicar sem preço?', 'O curso aparece na vitrine, mas ninguém consegue comprar avulso.', 'Publicar assim')) return;
-    const l = fb.writeBatch(db), base = ['cursos', id, 'conteudo'];
+    if (d.certificado.ativo && !(d.certificado.horas && d.certificado.modulo)) return aviso('Para emitir certificado, diga a carga horária e o módulo da prova final.', true);
+    const base = ['cursos', id, 'conteudo'];
+    // Jogos são pesados: vão um a um, antes do curso apontar para eles.
+    for (const m of c.modulos.filter(m => conteudos.has(m.id))) {
+      aviso(`Enviando ${m.titulo}…`);
+      await fb.setDoc(fb.doc(db, ...base, m.id), { html: conteudos.get(m.id), gratis: !!m.gratis, atualizadoEm: fb.serverTimestamp() });
+    }
+    const l = fb.writeBatch(db);
     l.update(fb.doc(db, 'cursos', id), { ...d, modulos: c.modulos });
     for (const m of c.modulos) {
-      const ref = fb.doc(db, ...base, m.id);
-      if (conteudos.has(m.id)) l.set(ref, { html: conteudos.get(m.id), gratis: !!m.gratis, atualizadoEm: fb.serverTimestamp() });
-      else if (m.temConteudo) l.update(ref, { gratis: !!m.gratis });
+      if (m.temConteudo) l.update(fb.doc(db, ...base, m.id), { gratis: !!m.gratis });
     }
     for (const x of apagados) l.delete(fb.doc(db, ...base, x));
     await l.commit();
@@ -263,12 +294,13 @@ async function site() {
   return { html: `<div class="painel"><h1>Site e planos</h1><form class="pilha" id="fs" style="max-width:760px"><h2>Primeira tela</h2>
     <label>Título<input name="titulo" maxlength="80" value="${esc(s?.titulo)}" placeholder="Aprenda jogando. Zere de verdade."></label><label>Texto<textarea name="subtitulo" maxlength="300" placeholder="Em branco, usa o texto padrão do site.">${esc(s?.subtitulo)}</textarea></label>
     <label>E-mail de contato (fica público no site)<input name="contato" type="email" value="${esc(s?.contato)}"></label>
+    <label>Quem assina o certificado (nome ou empresa)<input name="emissor" maxlength="120" value="${esc(s?.emissor)}" placeholder="Zerei"></label>
     <h2>Assinatura</h2><p>Um plano só aparece no site quando está aberto e tem preço.</p>${Object.entries(NOME).map(([k, n]) => `<div class="bloco"><h3>${n}</h3><div class="duas"><label>Preço (R$)<input name="${k}_preco" inputmode="decimal" value="${emTexto(p?.[k]?.preco)}"></label><label>Link de pagamento (https://)<input name="${k}_link" type="url" pattern="https://.*" value="${esc(p?.[k]?.linkPagamento)}"></label></div><label>O que inclui<input name="${k}_texto" maxlength="200" value="${esc(p?.[k]?.texto)}"></label><label class="marca-ok"><input type="checkbox" name="${k}_ativo" ${p?.[k]?.ativo ? 'checked' : ''}>Aberto para assinar</label></div>`).join('')}
     <div><button class="btn">Salvar</button></div></form></div>`,
   liga: () => { $('#fs').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
     const d = new FormData(e.target), l = fb.writeBatch(db), t = k => d.get(k).trim();
     const plano = k => ({ preco: numero(d.get(k + '_preco')), linkPagamento: t(k + '_link'), texto: t(k + '_texto'), ativo: d.has(k + '_ativo') });
-    l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato') });
+    l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor') });
     l.set(fb.doc(db, 'config', 'planos'), { mensal: plano('mensal'), anual: plano('anual') });
     await l.commit();
     aviso('Site atualizado.');

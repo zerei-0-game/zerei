@@ -93,3 +93,12 @@ dialog form{display:grid;gap:14px}.acoes{display:flex;gap:12px;justify-content:f
 #aviso.on{transform:translate(-50%,0);visibility:visible}#aviso.erro{background:#a81245}
 .carrega{color:var(--cinza);padding:30px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.barra-prog{height:10px;border-radius:5px;background:var(--linha);overflow:hidden;margin:6px 0 2px}.barra-prog i{display:block;height:100%;background:var(--rosa);border-radius:5px}
+.jogo .cresce{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.certificado{background:var(--sol);color:var(--tinta);border-radius:22px;padding:clamp(22px,4vw,54px);display:flex;flex-direction:column;justify-content:space-between;gap:32px;aspect-ratio:1.414;width:100%;max-width:1000px;border:10px solid var(--tinta)}
+.certificado header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;font-weight:700;font-size:18px}.certificado header b{font:800 40px/1 "Baloo 2",sans-serif}
+.certificado h1{font-size:clamp(34px,6vw,68px);overflow-wrap:anywhere;margin:8px 0 14px}.certificado div p{font-size:clamp(17px,2vw,22px)}
+.certificado footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:700px){.certificado{aspect-ratio:auto;min-height:420px}}
+@page{size:A4 landscape;margin:0}
+@media print{.topo,.nao-imprime{display:none!important}body{display:block;min-height:0}.painel{padding:0;max-width:none;display:block}.certificado{width:297mm;height:209mm;max-width:none;aspect-ratio:auto;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}}

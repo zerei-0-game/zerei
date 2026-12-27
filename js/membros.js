@@ -1,4 +1,5 @@
 import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, temPreco, linkSeguro } from './base.js';
+import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado } from './progresso.js';
 
 const tela = $('#tela');
 const u = await usuario;
@@ -21,11 +22,15 @@ async function iniciar() {
 }
 $('#sair').onclick = async () => { await fb.signOut(auth); location.href = './'; };
 
-let vez = 0;
+let vez = 0, sair;
 async function rota() {
   const [t, id, mod] = (location.hash.slice(1) || 'cursos').split('/');
   $$('#abas a').forEach(a => a.classList.toggle('aqui', a.hash === '#' + t));
-  const n = ++vez, f = { cursos: meus, vitrine, assinatura, conta, curso: () => mod ? jogar(id, mod) : curso(id) }[t] || meus;
+  const n = ++vez, fecha = sair;
+  sair = null;
+  await fecha?.();
+  if (n !== vez) return;
+  const f = { cursos: meus, vitrine, assinatura, conta, curso: () => mod ? jogar(id, mod) : curso(id) }[t] || meus;
   try {
     const depois = await f();
     if (n !== vez) return;
@@ -38,15 +43,17 @@ async function rota() {
   }
 }
 
-const cartao = (c, texto) => `<a class="curso" href="#curso/${esc(c.id)}">${capa(c)}<div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p><div class="pe"><b class="valor">${esc(texto)}</b><span class="btn peq">Abrir</span></div></div></a>`;
+const barra = (parte, dito) => `<div class="barra-prog" role="img" aria-label="${esc(dito)}"><i style="width:${Math.round(parte * 100)}%"></i></div>`;
+const cartao = (c, texto, p) => `<a class="curso" href="#curso/${esc(c.id)}">${capa(c)}<div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>${p ? (r => barra(r.parte, r.dito) + `<span class="fino">${r.dito}</span>`)(resumoDoCurso(c, p)) : ''}<div class="pe"><b class="valor">${esc(texto)}</b><span class="btn peq">${p ? 'Continuar' : 'Abrir'}</span></div></div></a>`;
 
 async function meus() {
   const vit = await cursosDaVitrine(), achados = new Map(vit.map(c => [c.id, c]));
   for (const id of Object.keys(acesso.cursos || {})) if (!achados.has(id)) { const c = await ler('cursos', id); if (c) achados.set(id, c); }
   const cs = [...achados.values()].filter(c => c.id in (acesso.cursos || {}) || (assinante() && c.noPlano && c.status === 'publicado'));
   const nome = (u.displayName || '').split(' ')[0];
+  const ps = new Map((await lista(fb.collection(db, 'usuarios', u.uid, 'progresso'))).map(p => [p.id, p]));
   return { html: `<div class="painel"><h1>${nome ? `Oi, ${esc(nome)}` : 'Meus cursos'}</h1>${cs.length
-    ? `<div class="cartoes">${cs.map(c => cartao(c, c.id in (acesso.cursos || {}) ? 'Seu para sempre' : 'Pela assinatura')).join('')}</div>`
+    ? `<div class="cartoes">${cs.map(c => cartao(c, c.id in (acesso.cursos || {}) ? 'Seu para sempre' : 'Pela assinatura', ps.get(c.id))).join('')}</div>`
     : '<div class="vazio"><h2>Sua estante ainda está vazia</h2><p>Quando você liberar um curso, ele aparece aqui.</p><a class="btn" href="#vitrine">Ver a vitrine</a></div>'}</div>` };
 }
 
@@ -56,20 +63,35 @@ async function vitrine() {
 }
 
 async function curso(id) {
-  const c = await ler('cursos', id).catch(() => null);
+  const [c, p] = await Promise.all([ler('cursos', id).catch(() => null), ler('usuarios', u.uid, 'progresso', id)]);
   if (!c) return { html: '<div class="painel"><h1>Curso não encontrado</h1><a href="#vitrine">Voltar para a vitrine</a></div>' };
-  const livre = pode(c), breve = c.status === 'em_breve', mods = c.modulos || [];
+  const livre = pode(c), breve = c.status === 'em_breve', mods = c.modulos || [], r = resumoDoCurso(c, p);
   const botao = livre ? '' : breve ? '<button class="btn" id="pede">Quero saber quando sair</button>'
     : temPreco(c.preco) ? `<button class="btn" id="pede">Comprar por ${reais(c.preco)}</button>` : '';
+  const linha = (m, i) => {
+    const abre = m.temConteudo && (livre || m.gratis), f = p?.modulos?.[m.id];
+    const verbo = f?.concluido ? 'Rever' : f?.feitas ? 'Continuar' : livre ? 'Jogar' : 'Jogar grátis';
+    return `<li><div class="cresce"><strong>${i + 1}. ${esc(m.titulo)}</strong><span>${esc(m.resumo)}</span>${f?.total
+      ? barra(f.feitas / f.total, `${f.feitas} de ${f.total}`) + `<span class="fino">${f.concluido ? 'Zerado' : `${f.feitas} de ${f.total}`}${f.nota != null ? `, nota ${f.nota}` : ''}</span>` : ''}</div>${abre
+      ? `<a class="btn peq ${f?.concluido ? 'claro' : ''}" href="#curso/${esc(c.id)}/${esc(m.id)}">${verbo}</a>` : `<span class="selo">${m.temConteudo ? 'Bloqueado' : 'Em produção'}</span>`}</li>`;
+  };
+  const cert = !c.certificado?.ativo || !livre ? '' : p?.certificado
+    ? `<div class="vazio"><h2>Você zerou este curso!</h2><a class="btn" href="certificado.html?c=${esc(p.certificado)}">Ver meu certificado</a></div>`
+    : r.zerado ? `<form class="vazio" id="cert"><h2>Você zerou este curso!</h2><p>Confira seu nome completo. Depois de emitido, ele não muda.</p><label style="width:100%;max-width:460px">Nome no certificado<input id="cnome" minlength="3" maxlength="80" required autocomplete="name" value="${esc(u.displayName)}"></label><button class="btn">Emitir certificado</button></form>`
+    : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>
     <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b style="font:800 26px 'Baloo 2',sans-serif">${esc(preco(c))}</b>`}${botao}</div>
     ${!livre && c.noPlano && (planos.mensal?.ativo || planos.anual?.ativo) ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}</div>
     <div style="border-radius:20px;overflow:hidden">${capa(c)}</div></div>
-    ${mods.length ? `<div class="pilha"><h2>Módulos</h2><ol class="lista">${mods.map((m, i) => {
-      const abre = m.temConteudo && (livre || m.gratis);
-      return `<li><div class="cresce"><strong>${i + 1}. ${esc(m.titulo)}</strong><span>${esc(m.resumo)}</span></div>${abre
-        ? `<a class="btn peq" href="#curso/${esc(c.id)}/${esc(m.id)}">${livre ? 'Jogar' : 'Jogar grátis'}</a>` : `<span class="selo">${m.temConteudo ? 'Bloqueado' : 'Em produção'}</span>`}</li>`; }).join('')}</ol></div>` : ''}</div>`;
-  return { html, liga: () => { if ($('#pede')) $('#pede').onclick = e => acao(e.currentTarget, () => breve ? avisar(c) : comprar('curso', c.id, c.titulo, c.linkPagamento)); } };
+    ${mods.length ? `<div class="pilha"><h2>Módulos</h2><ol class="lista">${mods.map(linha).join('')}</ol></div>` : ''}${cert}</div>`;
+  return { html, liga: () => {
+    if ($('#pede')) $('#pede').onclick = e => acao(e.currentTarget, () => breve ? avisar(c) : comprar('curso', c.id, c.titulo, c.linkPagamento));
+    if ($('#cert')) $('#cert').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
+      const nome = $('#cnome').value.trim().replace(/\s+/g, ' ');
+      if (!await perguntar('Emitir com este nome?', nome, 'Emitir')) return;
+      location.href = 'certificado.html?c=' + await emitirCertificado(u, c, p, nome);
+    }); };
+  } };
 }
 
 async function avisar(c) {
@@ -88,11 +110,17 @@ async function comprar(tipo, item, nome, link) {
 }
 
 async function jogar(id, mod) {
-  const c = await ler('cursos', id).catch(() => null), i = (c?.modulos || []).findIndex(m => m.id === mod);
+  const c = await ler('cursos', id).catch(() => null), m = (c?.modulos || []).find(m => m.id === mod);
   const aula = await ler('cursos', id, 'conteudo', mod).catch(e => { if (e.code !== 'permission-denied') throw e; });
   if (!aula?.html) return { html: `<div class="painel"><h1>Fase bloqueada</h1><p>Libere o curso para jogar esta fase.</p><a class="btn" style="justify-self:start" href="#curso/${esc(id)}">Voltar para o curso</a></div>` };
-  return { html: `<div class="jogo"><div><a href="#curso/${esc(id)}">Voltar</a><b>${esc(c?.modulos?.[i]?.titulo || '')}</b></div><iframe title="Fase do curso" sandbox="allow-scripts allow-popups allow-downloads" allow="fullscreen"></iframe></div>`,
-    liga: () => { $('.jogo iframe').srcdoc = aula.html; } };
+  // Se o progresso não carregar, a tela dá erro em vez de abrir zerada e gravar por cima.
+  const prog = await abrirProgresso(u, id, mod);
+  return { html: `<div class="jogo"><div><a href="#curso/${esc(id)}">Voltar</a><b class="cresce">${esc(m?.titulo || '')}</b><span class="fino" id="salvo" role="status"></span></div><iframe title="Fase do curso" sandbox="allow-scripts allow-popups allow-downloads allow-modals" allow="fullscreen"></iframe></div>`,
+    liga: () => {
+      const q = $('.jogo iframe');
+      sair = ligarJogo(q, prog, (u.displayName || '').split(' ')[0], t => { if ($('#salvo')) $('#salvo').textContent = t; });
+      q.srcdoc = aula.html;
+    } };
 }
 
 async function assinatura() {

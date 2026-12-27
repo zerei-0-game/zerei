@@ -53,6 +53,16 @@ try {
   await adm.setInputFiles('.modulo[data-i="0"] input[type=file]', '/tmp/fase.html');
   await adm.setInputFiles('.modulo[data-i="1"] input[type=file]', '/tmp/fase.html');
   await adm.check('.modulo[data-i="0"] [data-c=gratis]');
+  // Envio em lote: troca o módulo 2 e cria o 3, com um jogo que salva progresso
+  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Fase ${n}"><h1 id="x"></h1><button id="b">zerar</button><script>
+    const manda = m => parent.postMessage({ zerei: 1, ...m }, '*'); let d = { n: 0 };
+    onmessage = e => { if (e.data.tipo === 'estado') { d = e.data.dados || d; x.textContent = 'oi ' + e.data.nome + ', vezes ' + d.n + ', comum ' + (e.data.comum?.t || 0); } };
+    b.onclick = () => { d.n++; manda({ tipo: 'salvar', dados: d, comum: { t: ${n} }, resumo: { feitas: 4, total: 4, estrelas: 3, concluido: true, nota: 9${n} } }); };
+    manda({ tipo: 'pronto' });</script>`;
+  for (const n of [2, 3]) await writeFile(`/tmp/modulo-${n}.html`, jogo(n));
+  await adm.setInputFiles('#varios', ['/tmp/modulo-3.html', '/tmp/modulo-2.html']); await toast(adm, '2 arquivos prontos');
+  assert.equal(await adm.inputValue('.modulo[data-i="2"] [data-c=titulo]'), 'Fase 3');
+  await adm.check('[name=cativo]'); await adm.fill('[name=choras]', '40'); await adm.selectOption('#cmod', { label: '3. Fase 3' });
   await foto(adm, 'admin-curso');
   await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
   await adm.click('#abas a[href="#site"]'); await adm.waitForSelector('#fs');
@@ -96,7 +106,24 @@ try {
   // Aluno agora tem tudo, cancela e continua com acesso
   await al.goto(B + 'membros.html#cursos'); await al.reload();
   await al.waitForSelector('text=Seu para sempre'); await foto(al, 'aluno-cursos');
-  await al.click('.curso'); await al.click('li:nth-child(2) >> text=Jogar'); await al.frameLocator('iframe').locator('text=fase rodando').waitFor();
+  await al.click('.curso'); await al.click('li:nth-child(2) >> text=Jogar');
+  const q = al.frameLocator('iframe'), voltar = () => al.click('.jogo a');
+  await q.locator('text=oi Ana, vezes 0, comum 0').waitFor(); await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")');
+  await q.locator('#b').click(); await voltar(); await al.waitForSelector('li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
+  await al.click('li:nth-child(2) .btn'); await q.locator('text=oi Ana, vezes 2, comum 2').waitFor(); await voltar();
+  await al.click('li:nth-child(3) .btn'); await q.locator('text=vezes 0, comum 2').waitFor(); await q.locator('#b').click(); await voltar();
+  await al.waitForSelector('text=Zere todos os módulos');
+  // O módulo 1 vira um jogo que conclui: aí o certificado abre
+  await writeFile('/tmp/modulo-1.html', jogo(1));
+  await adm.goto(B + 'admin.html#curso/excel-do-zero-ao-avancado'); await adm.waitForSelector('#varios');
+  await adm.setInputFiles('#varios', '/tmp/modulo-1.html'); await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
+  await al.click('li:nth-child(1) .btn'); await q.locator('#b').click(); await voltar();
+  await al.fill('#cnome', 'Ana Lima de Souza'); await foto(al, 'aluno-zerou'); await al.click('#cert .btn'); await al.click('dialog [value=sim]');
+  await al.waitForURL(/certificado\.html/); await al.waitForSelector('text=Certificado válido'); await foto(al, 'certificado-celular'); await semRolagem(al, 'certificado');
+  await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await foto(v, 'certificado');
+  await v.pdf({ path: FOTOS + '/certificado.pdf', preferCSSPageSize: true, printBackground: true });
+  await v.goto(B + 'certificado.html?c=AAAABBBBCCCC'); await v.waitForSelector('text=Nenhum certificado com esse código');
+  await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=3 de 3 módulos zerados'); await foto(al, 'aluno-cursos-progresso');
   await al.goto(B + 'membros.html#assinatura'); await al.click('#cancela'); await al.click('dialog [value=sim]');
   await al.waitForSelector('text=Cancelamento pedido'); await foto(al, 'aluno-assinatura'); await semRolagem(al, 'assinatura');
   await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo');
