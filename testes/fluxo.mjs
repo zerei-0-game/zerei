@@ -65,6 +65,9 @@ try {
   await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
   await foto(v, 'vitrine');
+  await v.setViewportSize({ width: 980, height: 700 });
+  assert.ok(await v.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('.curso .capa').right <= r('.curso .corpo').left + 1; }), 'capa por cima do texto');
+  await v.locator('.curso').screenshot({ path: FOTOS + '/cartao.png' });
   const cel = await pessoa(390);
   await cel.goto(B); await cel.waitForSelector('.curso h3'); await foto(cel, 'vitrine-celular'); await semRolagem(cel, 'vitrine');
 
