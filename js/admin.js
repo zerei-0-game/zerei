@@ -75,6 +75,7 @@ async function editar(id) {
     <h2>Módulos</h2><div class="pilha" id="mods"></div>
     <div class="linha"><button class="btn claro peq" type="button" id="mais">Adicionar módulo</button></div>
     <label class="bloco">Enviar vários jogos de uma vez<span class="fino">Escolha os arquivos modulo-1.html, modulo-2.html e assim por diante. O número diz qual é o módulo.</span><input type="file" id="varios" multiple accept=".html,text/html"></label>
+    <div class="linha"><label class="cresce">Ou traga de uma pasta na internet<input id="pasta" type="url" placeholder="https://raw.githubusercontent.com/zerei-0-game/…"></label><button class="btn claro peq" type="button" id="traz">Trazer</button></div>
     <h2>Certificado</h2><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
     <div class="duas"><label>Carga horária (horas)<input name="choras" type="number" min="1" max="999" value="${esc(c.certificado?.horas ?? '')}"></label><label>Módulo da prova final<select name="cmod" id="cmod"></select></label></div>
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
@@ -145,9 +146,8 @@ function ligarEditor(id, c) {
   };
   $('#mais').onclick = () => { c.modulos.push(novoModulo()); mudou(); modulos(); $('#mods .modulo:last-child input').focus(); };
   // O arquivo pode trazer nome e resumo: <meta name="zerei:titulo" content="..."> e zerei:resumo.
-  $('#varios').onchange = e => acao(null, async () => {
-    const arqs = [...e.target.files].map(a => [+(a.name.match(/modulo-?(\d+)/i)?.[1] || 0), a]).sort((x, y) => x[0] - y[0]);
-    e.target.value = '';
+  const receber = async lista => {
+    const arqs = lista.map(a => [+(a.name.match(/modulo-?(\d+)/i)?.[1] || 0), a]).sort((x, y) => x[0] - y[0]);
     const ruim = arqs.find(([n, a]) => n < 1 || n > 60 || a.size > 900_000);
     if (ruim) return aviso(ruim[1].size > 900_000 ? `${ruim[1].name} passa de 900 KB.` : `${ruim[1].name} não tem o número do módulo no nome.`, true);
     for (const [n, a] of arqs) {
@@ -159,6 +159,21 @@ function ligarEditor(id, c) {
     mudou();
     modulos();
     aviso(`${arqs.length} ${arqs.length === 1 ? 'arquivo pronto' : 'arquivos prontos'}. Falta salvar o curso.`);
+  };
+  $('#varios').onchange = e => { const l = [...e.target.files]; e.target.value = ''; acao(null, () => receber(l)); };
+  // Só do GitHub da Zerei: o arquivo vira conteúdo do curso.
+  $('#traz').onclick = e => acao(e.currentTarget, async () => {
+    const pasta = $('#pasta').value.trim().replace(/\/*$/, '/'), l = [];
+    if (!/^https:\/\/raw\.githubusercontent\.com\/zerei-0-game\/[\w./-]+$/.test(pasta) || pasta.includes('..')) return aviso('Use um endereço do GitHub da Zerei.', true);
+    for (let n = 1; n <= 60; n++) {
+      aviso(`Trazendo o módulo ${n}…`);
+      const r = await fetch(`${pasta}modulo-${n}.html`, { cache: 'no-store' });
+      if (r.status === 404) break;
+      if (!r.ok) throw new Error('GitHub respondeu ' + r.status);
+      l.push(new File([await r.blob()], `modulo-${n}.html`));
+    }
+    if (!l.length) return aviso('Não achei nenhum módulo nesse endereço.', true);
+    await receber(l);
   });
   $('#cor').onchange = mudou;
   $('#semimg').onclick = () => { c.capa = ''; $('#img').value = ''; mudou(); };

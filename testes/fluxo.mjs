@@ -62,6 +62,9 @@ try {
   for (const n of [2, 3]) await writeFile(`/tmp/modulo-${n}.html`, jogo(n));
   await adm.setInputFiles('#varios', ['/tmp/modulo-3.html', '/tmp/modulo-2.html']); await toast(adm, '2 arquivos prontos');
   assert.equal(await adm.inputValue('.modulo[data-i="2"] [data-c=titulo]'), 'Fase 3');
+  await adm.route('https://raw.githubusercontent.com/**', r => /modulo-[12]\.html/.test(r.request().url()) ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'text/plain', body: r.request().url().includes('-1.') ? '<h1>fase rodando</h1>' : jogo(2) }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' }));
+  await adm.fill('#pasta', 'https://exemplo.com/x'); await adm.click('#traz'); await toast(adm, 'GitHub da Zerei');
+  await adm.fill('#pasta', 'https://raw.githubusercontent.com/zerei-0-game/x/y'); await adm.click('#traz'); await toast(adm, '2 arquivos prontos');
   await adm.check('[name=cativo]'); await adm.fill('[name=choras]', '40'); await adm.selectOption('#cmod', { label: '3. Fase 3' });
   await foto(adm, 'admin-curso');
   await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
