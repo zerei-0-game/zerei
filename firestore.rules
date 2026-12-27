@@ -1,0 +1,95 @@
+rules_version = '2';
+
+// Quem manda aqui:
+//  - admins/{uid} é criado só pelo console do Firebase. Existir o documento = é admin.
+//  - acessos/{uid} diz o que cada aluno pode abrir. Só admin escreve.
+//  - o conteúdo pago mora em cursos/{curso}/conteudo e só abre para quem tem acesso.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function logado() { return request.auth != null; }
+    function admin() {
+      return logado() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+    function visivel(d) { return d.status in ['em_breve', 'publicado']; }
+
+    function temAcesso(curso) {
+      let caminho = /databases/$(db)/documents/acessos/$(request.auth.uid);
+      return exists(caminho) && (
+        curso in get(caminho).data.get('cursos', {})
+        || (assinaturaValida(get(caminho).data) && noPlano(curso))
+      );
+    }
+    // Assinatura cancelada continua valendo até o fim do período já pago.
+    function assinaturaValida(a) {
+      return a.get(['assinatura', 'ate'], timestamp.value(0)) > request.time;
+    }
+    function noPlano(curso) {
+      let c = get(/databases/$(db)/documents/cursos/$(curso)).data;
+      return c.status == 'publicado' && c.get('noPlano', false) == true;
+    }
+
+    match /admins/{uid} {
+      allow get: if logado() && request.auth.uid == uid;
+    }
+
+    match /config/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    match /cursos/{curso} {
+      allow list: if visivel(resource.data) || admin();
+      allow get: if visivel(resource.data) || admin() || (logado() && temAcesso(curso));
+      allow write: if admin();
+
+      match /conteudo/{modulo} {
+        allow get: if admin()
+          || (logado() && resource.data.get('gratis', false) == true
+              && visivel(get(/databases/$(db)/documents/cursos/$(curso)).data))
+          || (logado() && temAcesso(curso));
+        allow list, write: if admin();
+      }
+    }
+
+    match /usuarios/{uid} {
+      function nomeOk() { return request.resource.data.nome is string && request.resource.data.nome.size() <= 80; }
+      allow get: if logado() && request.auth.uid == uid;
+      allow read, delete: if admin();
+      allow create: if logado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'criadoEm'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.criadoEm == request.time
+        && nomeOk();
+      allow update: if logado() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome'])
+        && nomeOk();
+    }
+
+    match /acessos/{uid} {
+      allow get: if logado() && request.auth.uid == uid;
+      allow read, write: if admin();
+    }
+
+    // Um documento por pessoa + tipo + item, então ninguém consegue encher a caixa de pedidos.
+    match /pedidos/{id} {
+      function pedidoOk() {
+        let p = request.resource.data;
+        return p.keys().hasOnly(['uid', 'email', 'tipo', 'item', 'status', 'criadoEm'])
+          && p.uid == request.auth.uid
+          && p.email == request.auth.token.email
+          && p.status == 'novo'
+          && p.criadoEm == request.time
+          && id == p.uid + '_' + p.tipo + '_' + p.item
+          && (
+            (p.tipo in ['curso', 'aviso'] && exists(/databases/$(db)/documents/cursos/$(p.item)))
+            || (p.tipo in ['plano', 'cancelar'] && p.item in ['mensal', 'anual'])
+          );
+      }
+      allow read: if logado() && resource.data.uid == request.auth.uid;
+      allow create: if logado() && pedidoOk();
+      allow update: if logado() && resource.data.uid == request.auth.uid
+        && resource.data.status != 'novo' && pedidoOk();
+      allow read, write: if admin();
+    }
+  }
+}

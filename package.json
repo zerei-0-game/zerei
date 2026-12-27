@@ -1,0 +1,20 @@
+{
+  "name": "zerei",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild src/firebase.js --bundle --minify --format=esm --legal-comments=none --outfile=js/firebase.js",
+    "emuladores": "firebase emulators:start --project demo-zerei",
+    "test": "firebase emulators:exec --project demo-zerei --only firestore \"node --test testes/regras.test.js\"",
+    "test:fluxo": "firebase emulators:exec --project demo-zerei \"node testes/fluxo.mjs\""
+  },
+  "dependencies": {
+    "firebase": "^12.19.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "esbuild": "^0.28.2",
+    "firebase-tools": "^14.27.0",
+    "playwright-core": "^1.66.1"
+  }
+}

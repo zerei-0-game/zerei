@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Privacidade na Zerei</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232c1838'/%3E%3Cpath d='M9 8h14v4L14 20h9v4H9v-4l9-8H9z' fill='%23ffcb2e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito+Sans:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topo"><div><a class="marca" href="./">Zerei</a></div></header>
+<main class="painel"><h1>Privacidade</h1>
+<div class="pilha"><h3>O que guardamos</h3><p>Seu nome, seu e-mail, a data em que você criou a conta, os cursos e a assinatura que você tem e os pedidos que fez no site. A senha fica com o Google Firebase, e nós não conseguimos vê-la.</p></div>
+<div class="pilha"><h3>Para que usamos</h3><p>Para você entrar na sua conta, abrir os cursos que comprou e receber resposta aos seus pedidos. Não vendemos seus dados e não usamos ferramentas de anúncio neste site.</p></div>
+<div class="pilha"><h3>Onde fica</h3><p>No Google Firebase, que pode guardar os dados em servidores fora do Brasil. O site é hospedado no GitHub e usa as fontes do Google.</p></div>
+<div class="pilha"><h3>Seus direitos</h3><p>Pela Lei Geral de Proteção de Dados, você pode pedir uma cópia, a correção ou a exclusão dos seus dados. <a id="contato" hidden>Falar com a Zerei</a></p></div>
+</main>
+<script type="module">import { ler, $ } from './js/base.js';
+const c = await ler('config', 'site'); if (c?.contato) { $('#contato').href = 'mailto:' + c.contato; $('#contato').textContent = c.contato; $('#contato').hidden = false; }</script>
+</body></html>
