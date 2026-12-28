@@ -1,5 +1,6 @@
 import * as fb from './firebase.js';
 import { firebaseConfig } from './config.js';
+import { capaPixel } from './pixel.js';
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const app = fb.initializeApp(local ? { apiKey: 'demo', projectId: 'demo-zerei', authDomain: 'localhost' } : firebaseConfig);
@@ -90,18 +91,9 @@ export async function pedir(u, tipo, item) {
   return true;
 }
 
-export const CORES = { amarelo: '#ffcb2e', rosa: '#d81e5b', azul: '#1f5fbf', roxo: '#2c1838' };
 export function capa(c) {
-  const cor = CORES[c.cor] || CORES.azul;
   if (/^data:image\/(webp|jpeg|png);base64,/.test(c.capa || '')) return `<div class="capa"><img src="${esc(c.capa)}" alt=""></div>`;
-  const claro = cor === CORES.amarelo, t = claro ? '#2c1838' : '#fff', alvo = claro ? '#d81e5b' : '#ffcb2e';
-  const nos = [[42, 138], [106, 96], [172, 126], [228, 70]];
-  return `<div class="capa" style="background:${cor}"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <circle cx="262" cy="26" r="120" fill="${t}" fill-opacity=".09"/><circle cx="262" cy="26" r="74" fill="${t}" fill-opacity=".09"/>
-    <path d="M${[...nos, [280, 88]].map(p => p.join(' ')).join('L')}" fill="none" stroke="${t}" stroke-width="7" stroke-dasharray="1 13" stroke-linecap="round"/>
-    ${nos.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="17" fill="${i < 2 ? alvo : t}"/>${i < 2 ? `<path d="M${x - 7} ${y}l5 6 9-11" fill="none" stroke="${claro ? '#fff' : '#2c1838'}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` : ''}`).join('')}
-    <path d="M280 92V34" stroke="${t}" stroke-width="6" stroke-linecap="round"/><path d="M280 34l-34 13 34 13z" fill="${alvo}" stroke="${alvo}" stroke-width="4" stroke-linejoin="round"/>
-    </svg></div>`;
+  return capaPixel(c.cor, c.desenho);
 }
 export function preco(c) {
   if (c.status === 'em_breve') return 'Em produção';

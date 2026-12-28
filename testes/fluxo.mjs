@@ -78,7 +78,7 @@ try {
   const v = await pessoa();
   await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
-  await foto(v, 'vitrine');
+  for (const t of ['13', '5']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=Passo só a metade'); await v.waitForSelector('text=Ainda não'); await v.click('text=Desligo e ligo'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await foto(v, 'vitrine');
   await v.setViewportSize({ width: 980, height: 700 });
   assert.ok(await v.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('.curso .capa').right <= r('.curso .corpo').left + 1; }), 'capa por cima do texto');
   await v.locator('.curso').screenshot({ path: FOTOS + '/cartao.png' });
@@ -110,12 +110,12 @@ try {
   // Aluno agora tem tudo, cancela e continua com acesso
   await al.goto(B + 'membros.html#cursos'); await al.reload();
   await al.waitForSelector('text=Seu para sempre'); await foto(al, 'aluno-cursos');
-  await al.click('.curso'); await al.click('li:nth-child(2) >> text=Jogar');
+  await al.click('text=Ver os módulos'); await al.click('.lista li:nth-child(2) >> text=Jogar');
   const q = al.frameLocator('iframe'), voltar = () => al.click('.jogo a');
   await q.locator('text=oi Ana, vezes 0, comum 0').waitFor(); await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")');
-  await q.locator('#b').click(); await voltar(); await al.waitForSelector('li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
-  await al.click('li:nth-child(2) .btn'); await q.locator('text=oi Ana, vezes 2, comum 2').waitFor(); await voltar();
-  await al.click('li:nth-child(3) .btn');
+  await q.locator('#b').click(); await voltar(); await al.waitForSelector('.lista li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
+  await al.click('.lista li:nth-child(2) .btn'); await q.locator('text=oi Ana, vezes 2, comum 2').waitFor(); await voltar();
+  await al.click('.lista li:nth-child(3) .btn');
   const diz = t => q.locator('#k', { hasText: t }).waitFor();
   await diz('{"geral":{"idade":"teen","letra":"normal","animacoes":true},"curso":{"visual":"zerei"}}');
   await al.click('#engrenagem'); await al.click('dialog label:has-text("Parecido com o Excel")'); await diz('"visual":"excel"'); await al.screenshot({ path: FOTOS + '/janela.png' });
@@ -127,7 +127,7 @@ try {
   await writeFile('/tmp/modulo-1.html', jogo(1));
   await adm.goto(B + 'admin.html#curso/excel-do-zero-ao-avancado'); await adm.waitForSelector('#varios');
   await adm.setInputFiles('#varios', '/tmp/modulo-1.html'); await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
-  await al.click('li:nth-child(1) .btn'); await q.locator('#b').click(); await voltar();
+  await al.click('.lista li:nth-child(1) .btn'); await q.locator('#b').click(); await voltar();
   await al.fill('#cnome', 'Ana Lima de Souza'); await foto(al, 'aluno-zerou'); await al.click('#cert .btn'); await al.click('dialog [value=sim]');
   await al.waitForURL(/certificado\.html/); await al.waitForSelector('text=Certificado válido'); await foto(al, 'certificado-celular'); await semRolagem(al, 'certificado');
   await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await foto(v, 'certificado');
@@ -136,9 +136,12 @@ try {
   await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=3 de 3 módulos zerados'); await foto(al, 'aluno-cursos-progresso');
   await al.goto(B + 'membros.html#assinatura'); await al.click('#cancela'); await al.click('dialog [value=sim]');
   await al.waitForSelector('text=Cancelamento pedido'); await foto(al, 'aluno-assinatura'); await semRolagem(al, 'assinatura');
-  await al.goto(B + 'membros.html#ajustes'); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao:nth-child(1) label:nth-child(2) input')); assert.ok(await al.isChecked('.opcao:nth-child(3) label:nth-child(2) input')); await foto(al, 'ajustes'); await al.evaluate(() => { document.querySelector('#adm').hidden = false; }); await al.screenshot({ path: FOTOS + '/topo.png' }); assert.ok(await al.evaluate(() => [...document.querySelectorAll('.topo a, .topo button')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'menu apertado'); await semRolagem(al, 'ajustes');
+  await al.goto(B + 'membros.html#ajustes'); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao:nth-child(1) label:nth-child(2) input')); assert.ok(await al.isChecked('.opcao:nth-child(3) label:nth-child(2) input')); await foto(al, 'ajustes'); await al.screenshot({ path: FOTOS + '/topo.png' }); assert.ok(await al.evaluate(() => [...document.querySelectorAll('.topo a, .topo button')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'menu apertado'); await semRolagem(al, 'ajustes');
   await al.click('.guias a:nth-child(2)'); await al.click('label:has-text("Parecido com o Excel")'); await toast(al, 'Configuração salva'); await al.reload(); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao label:nth-child(2) input')); await foto(al, 'ajustes-curso');
-  await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo');
+  await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo'); await foto(al, 'conta'); await semRolagem(al, 'conta');
+  // O admin não aparece no menu de ninguém; o atalho fica em Conta, só para quem é admin
+  assert.equal(await al.locator('a[href="admin.html"]').count(), 0); await adm.goto(B + 'membros.html#conta'); await adm.waitForSelector('#adm'); assert.equal(await adm.locator('.topo a[href="admin.html"]').count(), 0); await foto(adm, 'conta-admin');
+  await al.goto(B + 'membros.html#vitrine'); await al.waitForSelector('.curso'); await foto(al, 'vitrine-membros'); await semRolagem(al, 'vitrine dos membros');
   for (const h of ['cursos', 'alunos', 'pedidos', 'site', 'curso/excel-do-zero-ao-avancado']) { await adm.setViewportSize({ width: 390, height: 850 }); await adm.goto(B + 'admin.html#' + h); await adm.waitForTimeout(500); await semRolagem(adm, 'admin ' + h); }
   assert.deepEqual(erros, []);
   console.log('FLUXO OK');

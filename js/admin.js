@@ -1,4 +1,5 @@
-import { $, $$, esc, reais, data, fb, db, ler, lista, usuario, ehAdmin, aviso, acao, perguntar, capa, preco, temPreco, CORES } from './base.js';
+import { $, $$, esc, reais, data, fb, db, ler, lista, usuario, ehAdmin, aviso, acao, perguntar, capa, preco, temPreco } from './base.js';
+import { CORES, DESENHOS } from './pixel.js';
 import { opcoesDoJogo } from './ajustes.js';
 
 const tela = $('#tela');
@@ -82,6 +83,7 @@ async function editar(id) {
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
   <aside class="pilha"><h3>Capa</h3><div class="curso" style="pointer-events:none"><div id="pcapa"></div><div class="corpo"><h3 id="ptit"></h3><p id="pres"></p><div class="pe"><b class="valor" id="ppre"></b></div></div></div>
     <label>Cor<select id="cor">${Object.keys(CORES).map(k => `<option ${c.cor === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label>Desenho<select id="desenho">${Object.entries(DESENHOS).map(([k, t]) => `<option value="${k}" ${c.desenho === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label>Imagem (opcional)<input type="file" id="img" accept="image/*"></label><button class="txt" type="button" id="semimg">Tirar a imagem</button></aside></div></div>`;
   return { html, liga: () => ligarEditor(id, c) };
 }
@@ -91,7 +93,7 @@ function ligarEditor(id, c) {
   const campos = () => {
     const d = new FormData(f);
     return { titulo: d.get('titulo').trim(), resumo: d.get('resumo').trim(), descricao: d.get('descricao').trim(), status: d.get('status'), preco: numero(d.get('preco')),
-      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), ...(c.opcoes ? { opcoes: c.opcoes } : {}), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, capa: c.capa || '' };
+      ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), ...(c.opcoes ? { opcoes: c.opcoes } : {}), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, desenho: $('#desenho').value, capa: c.capa || '' };
   };
   const previa = () => {
     const d = campos();
@@ -177,7 +179,7 @@ function ligarEditor(id, c) {
     if (!l.length) return aviso('Não achei nenhum módulo nesse endereço.', true);
     await receber(l);
   });
-  $('#cor').onchange = mudou;
+  $('#cor').onchange = $('#desenho').onchange = mudou;
   $('#semimg').onclick = () => { c.capa = ''; $('#img').value = ''; mudou(); };
   $('#img').onchange = e => acao(null, async () => {
     if (!e.target.files[0]) return;

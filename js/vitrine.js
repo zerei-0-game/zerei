@@ -1,14 +1,15 @@
-import { $, esc, reais, ler, cursosDaVitrine, usuario, capa, preco, temPreco } from './base.js';
-import { mapa } from './arte.js';
+import { $, $$, esc, reais, ler, cursosDaVitrine, usuario, capa, preco, temPreco } from './base.js';
+import { desenho } from './pixel.js';
+import { fase0 } from './fase0.js';
 
-$('#arte').innerHTML = mapa();
+fase0($('#fase'), $('#cena'));
+$$('[data-d]').forEach(e => e.innerHTML = desenho(e.dataset.d));
 
 usuario.then(u => {
   if (!u) return;
   $('#entrar').textContent = 'Minha área';
   $('#entrar').href = 'membros.html';
-  $('#criar').textContent = 'Ir para minha área';
-  $('#criar').href = 'membros.html';
+  for (const b of [$('#criar'), $('#criar2')]) { b.textContent = 'Ir para minha área'; b.href = 'membros.html'; }
 });
 
 ler('config', 'site').then(s => {
@@ -20,7 +21,7 @@ ler('config', 'site').then(s => {
 cursosDaVitrine().then(cs => {
   $('#lista').innerHTML = cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
     <div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>
-    <div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div></div></a>`).join('')
+    ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div></div></a>`).join('')
     || '<p>Os primeiros cursos estão chegando.</p>';
 }).catch(e => { console.error(e); $('#lista').innerHTML = '<p>Não deu para carregar os cursos. Atualize a página.</p>'; });
 
