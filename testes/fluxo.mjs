@@ -78,7 +78,7 @@ try {
   const v = await pessoa();
   await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
-  for (const t of ['13', '5']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=Passo só a metade'); await v.waitForSelector('text=Ainda não'); await v.click('text=Desligo e ligo'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await foto(v, 'vitrine');
+  for (const t of ['70', '4']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=3 horas'); await v.waitForSelector('text=Ainda não'); await v.click('text=10 segundos'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await foto(v, 'vitrine');
   await v.setViewportSize({ width: 980, height: 700 });
   assert.ok(await v.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('.curso .capa').right <= r('.curso .corpo').left + 1; }), 'capa por cima do texto');
   await v.locator('.curso').screenshot({ path: FOTOS + '/cartao.png' });
