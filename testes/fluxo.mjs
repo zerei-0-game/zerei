@@ -76,13 +76,13 @@ try {
   await adm.click('#maisPlano'); await adm.fill('.plano-ed:last-child [data-k=nome]', 'Tudo'); await adm.fill('.plano-ed:last-child [data-k=cursos]', '0'); await adm.fill('.plano-ed:last-child [data-k=preco]', '99'); await adm.check('.plano-ed:last-child [data-k=ativo]');
   await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado'); await foto(adm, 'admin-site');
   // Com as vendas fechadas, o preço aparece com o aviso e sem botão
-  const w = await pessoa(); await w.goto(B); await w.waitForSelector('#planos:not([hidden])'); await w.waitForSelector('text=As vendas ainda não abriram'); assert.equal(await w.locator('#listaPlanos .btn').count(), 0); assert.equal(await w.locator('#listaPlanos .plano').count(), 3);
+  const w = await pessoa(); await w.goto(B); await w.waitForSelector('#planos:not([hidden])'); await w.waitForSelector('.curso h3'); assert.equal(await w.locator('text=sem juros').count(), 0); await w.waitForSelector('text=As vendas ainda não abriram'); assert.equal(await w.locator('#listaPlanos .btn').count(), 0); assert.equal(await w.locator('#listaPlanos .plano').count(), 3);
   await w.click('#tema'); await w.waitForSelector('html[data-tema=pro]'); await w.waitForSelector('.curso h3'); await w.waitForTimeout(500); await foto(w, 'vitrine-pro'); await w.setViewportSize({ width: 390, height: 850 }); await w.waitForTimeout(300); await foto(w, 'vitrine-pro-celular'); await semRolagem(w, 'vitrine profissional'); await w.click('#tema'); await w.waitForSelector('html[data-tema=pixel]');
   await adm.reload(); await adm.check('[name=vendas]'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado');
 
   // Visitante
   const v = await pessoa();
-  await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('#planos:not([hidden])');
+  await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('text=ou 5x de R$ 239,50 sem juros'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
   for (const t of ['70', '4']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=3 horas'); await v.waitForSelector('text=Ainda não'); await v.click('text=10 segundos'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await v.waitForSelector('#listaPlanos .btn'); await foto(v, 'vitrine');
   await v.setViewportSize({ width: 980, height: 700 });

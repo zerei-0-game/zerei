@@ -350,7 +350,7 @@ async function site() {
     <label>Título<input name="titulo" maxlength="80" value="${esc(s?.titulo)}" placeholder="Aprenda jogando. Zere de verdade."></label><label>Texto<textarea name="subtitulo" maxlength="300" placeholder="Em branco, usa o texto padrão do site.">${esc(s?.subtitulo)}</textarea></label>
     <label>E-mail de contato (fica público no site)<input name="contato" type="email" value="${esc(s?.contato)}"></label>
     <label>Quem assina o certificado (nome ou empresa)<input name="emissor" maxlength="120" value="${esc(s?.emissor)}" placeholder="Zerei"></label>
-    <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
+    <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><label style="max-width:460px">Curso avulso: até quantas parcelas sem juros (1 = não mostrar)<input name="semJuros" type="number" min="1" max="11" required value="${esc(s?.semJuros ?? 5)}"></label><p class="fino">Só o texto do site. Ele aparece quando as vendas abrirem, e precisa ser igual ao que estiver configurado na empresa de pagamento.</p><div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
     <div class="linha"><button class="btn claro peq" type="button" id="maisPlano">Adicionar plano</button></div>
     <div><button class="btn">Salvar</button></div></form></div>`,
   liga: () => {
@@ -361,7 +361,7 @@ async function site() {
       $$('.plano-ed').forEach((q, i) => { const v = k => $(`[data-k=${k}]`, q), x = k => v(k).value.trim();
         itens[q.dataset.id] = { nome: x('nome'), cursos: Math.max(0, Math.min(20, Math.round(+x('cursos')) || 0)), pessoas: Math.max(1, Math.min(20, Math.round(+x('pessoas')) || 1)), periodo: x('periodo'), preco: numero(x('preco')), linkPagamento: x('linkPagamento'), texto: x('texto'), ativo: v('ativo').checked, ordem: i }; });
       if (Object.values(itens).some(x => x.ativo && !x.preco)) return aviso('Um plano que aparece no site precisa de preço.', true);
-      l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas') });
+      l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas'), semJuros: Math.max(1, Math.min(11, Math.round(+d.get('semJuros')) || 1)) });
       l.set(fb.doc(db, 'config', 'planos'), { itens });
       await l.commit();
       aviso('Site atualizado.');

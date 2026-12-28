@@ -95,6 +95,9 @@ export function capa(c) {
   if (/^data:image\/(webp|jpeg|png);base64,/.test(c.capa || '')) return `<div class="capa"><img src="${esc(c.capa)}" alt=""></div>`;
   return capaPixel(c.cor, c.desenho);
 }
+// Parcelamento do curso avulso. Só aparece com as vendas abertas; o número de parcelas fica em admin > Site e planos.
+export const parcelas = (c, site) => site?.vendas && site.semJuros > 1 && c.status === 'publicado' && temPreco(c.preco)
+  ? `ou ${site.semJuros}x de ${reais(Math.ceil(c.preco * 100 / site.semJuros) / 100)} sem juros. De ${site.semJuros + 1}x em diante, com juros.` : '';
 export function preco(c) {
   return temPreco(c.preco) ? reais(c.preco) : c.status === 'em_breve' ? 'Em produção' : 'Preço em definição';
 }

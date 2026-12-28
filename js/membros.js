@@ -1,4 +1,4 @@
-import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, temPreco, linkSeguro } from './base.js';
+import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, parcelas, temPreco, linkSeguro } from './base.js';
 import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado, abertos, proxima } from './progresso.js';
 import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO, reembolsaveis, lerVagas, guardarPasses, quadroVagas } from './plano.js';
 import { cena } from './pixel.js';
@@ -127,7 +127,7 @@ async function curso(id) {
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>${p && mods.length ? barra(r.parte, r.dito) + `<span>${r.dito}</span>` : ''}
     <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b class="valor-g">${esc(preco(c))}</b>`}${!livre && breve ? `<span class="selo">${VENDAS}</span>` : ''}${botao}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
-    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
+    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && parcelas(c, site) ? `<p>No cartão, ${parcelas(c, site)}</p>` : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
     <div style="box-shadow:var(--moldura);margin:4px">${capa(c)}</div></div>
     ${mods.length ? `<div class="pilha"><div class="linha entre"><h2>Módulos</h2><div class="modos" role="group" aria-label="Como ver os módulos"><button data-modo="caminho" aria-pressed="${trilha}">Caminho</button><button data-modo="lista" aria-pressed="${!trilha}">Lista</button></div></div>${livre && mods.some(m => m.teste) ? '<p>Cada módulo abre quando você zera o anterior. Já sabe o assunto? Acerte 80% do teste e pule para ele.</p>' : ''}${admin ? `<label class="marca-ok"><input type="checkbox" id="rev" ${rev ? 'checked' : ''}>Abrir todos os módulos para revisar (só o admin vê)</label>` : ''}${trilha ? caminho(c, p, livre, rev) : `<div class="caixa"><ol class="lista">${mods.map(linha).join('')}</ol></div>`}</div>` : ''}${cert}</div>`;
   return { html, liga: () => {
