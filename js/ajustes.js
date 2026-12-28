@@ -3,7 +3,7 @@
 import { $, $$, esc, fb, db, ler, acao, aviso } from './base.js';
 
 export const GERAIS = [
-  { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o jeito das explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
+  { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do curso, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
   { id: 'letra', titulo: 'Tamanho da letra nos jogos', padrao: 'normal', itens: [{ v: 'normal', t: 'Normal' }, { v: 'grande', t: 'Grande' }] },
   { id: 'animacoes', titulo: 'Animações nos jogos', padrao: true, itens: [{ v: true, t: 'Ligadas' }, { v: false, t: 'Desligadas' }] }
 ];
