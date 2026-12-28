@@ -11,6 +11,7 @@ const ART = {
   moeda: '.kkkk.|kyyyok|kywyok|kywyok|kyyyok|.kkkk.',
   planilha: 'kkkkkkkkkkkkkkkkkkkkkkkkk|kvvvvkggggggkggggggkggggk|kvvvvkggggggkggggggkggggk|kkkkkkkkkkkkkkkkkkkkkkkkk|kddddkwwwwwwkwwwwwwkwwwwk|kddddkwkkkkwkwwkkkwkwwwwk|kddddkwwwwwwkwwwwwwkwwwwk|kkkkkkkkkkkkkkkkkkkkkkkkk|kddddkwwwwwwkwwwwwwkwwwwk|kddddkwkkkwwkwwwkkwkwwwwk|kddddkwwwwwwkwwwwwwkwwwwk|kkkkkkkkkkkkkkkkkkkkkkkkk|kddddkwwwwwwkyyyyyykwwwwk|kddddkwkkkkwkykkkkykwwwwk|kddddkwwwwwwkyyyyyykwwwwk|kkkkkkkkkkkkkkkkkkkkkkkkk',
   terminal: 'kkkkkkkkkkkkkkkkkkkkkkkk|kddddddddddddddddddddddk|kdrdydgddddddddddddddddk|kkkkkkkkkkkkkkkkkkkkkkkk|knnnnnnnnnnnnnnnnnnnnnnk|knmnnnnnnnnnnnnnnnnnnnnk|knnmnnmmmnmmnnmmmmnnnnnk|knmnnnnnnnnnnnnnnnnnnnnk|knnnnnnnnnnnnnnnnnnnnnnk|knnnnqqqqnqqqnnnnnnnnnnk|knnnnqqnqqqqnqqnnnnnnnnk|knnnnnnnnnnnnnnnnnnnnnnk|knmnnnnnnnnnnnnnnnnnnnnk|knnmnnmmnnnnnnnnnnnnnnnk|knmnnnmmnnnnnnnnnnnnnnnk|knnnnnnnnnnnnnnnnnnnnnnk|kkkkkkkkkkkkkkkkkkkkkkkk',
+  documento: 'kkkkkkkkkkkkkkk|kwwwwwwwwwwwwwkk|kwwwwwwwwwwwwwkdk|kwwwwwwwwwwwwwkddk|kwwwwwwwwwwwwwkkkkk|kwwwwwwwwwwwwwwwwwk|kwwbbbbbbbbbbbbbwwk|kwwbbbbbbbbbbbbbwwk|kwwwwwwwwwwwwwwwwwk|kwwyyyyyywwkkkkkwwk|kwwyyooyywwwwwwwwwk|kwwyoooyywwkkkkwwwk|kwwoooooowwwwwwwwwk|kwwoooooowwkkkkkwwk|kwwwwwwwwwwwwwwwwwk|kwwkkkkkkkkkkkkkwwk|kwwwwwwwwwwwwwwwwwk|kwwkkkkkkkkkkkwwwwk|kwwwwwwwwwwwwwwwwwk|kwwkkkkkkkkwwwwwwwk|kwwwwwwwwwwwwwwwwwk|kkkkkkkkkkkkkkkkkkk',
   bandeira: '..kk............|..kyk...........|..kkkkkkk.......|..kkrrrrrkkkk...|..kkrprrrrrrrkk.|..kkrpprrrrrrrrk|..kkrrrrrrrrrkk.|..kkrrrrrkkkk...|..kkkkkkk.......|..kk............|..kk............|..kk............|..kk............|.kkkk...........|kkkkkk..........'
 };
 const cada = (nome, f) => ART[nome].split('|').forEach((l, y) => [...l].forEach((p, x) => { if (p !== '.') f(p, x, y); }));
@@ -22,7 +23,7 @@ function trilhas(nome, dx = 0, dy = 0) {
 export const desenho = nome => { if (ehPro()) return desenhoPro(nome); const l = ART[nome].split('|'); return `<svg viewBox="0 0 ${Math.max(...l.map(x => x.length))} ${l.length}" shape-rendering="crispEdges" aria-hidden="true">${trilhas(nome)}</svg>`; };
 
 export const CORES = { amarelo: '#ffcb2e', rosa: '#d81e5b', azul: '#1f5fbf', roxo: '#2c1838', preto: '#07120c' };
-export const DESENHOS = { bandeira: 'Bandeira', planilha: 'Planilha', terminal: 'Terminal de código' };
+export const DESENHOS = { bandeira: 'Bandeira', planilha: 'Planilha', documento: 'Folha de texto', terminal: 'Terminal de código' };
 // Capa de curso sem imagem própria: 64 x 36 pixels, com o desenho no meio.
 export function capaPixel(cor, tema) {
   if (ehPro()) return capaPro(cor, tema);

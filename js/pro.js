@@ -24,6 +24,12 @@ const CAPA = {
     return '<path fill="#000" fill-opacity=".3" d="M112 74h452v300H112z"/><path fill="#0f161d" d="M100 58h452v310H100z"/><path fill="#2c3945" d="M100 58h452v34H100z"/>' + texto(116, 81, 'cofre.py', '#e7ecf0', 'font-size="16"')
       + L.map((l, i) => texto(120, 134 + i * 34, i + 1, C.c, 'font-size="18" font-family="\'IBM Plex Mono\',Consolas,monospace"') + `<text x="154" y="${134 + i * 34}" xml:space="preserve" font-size="18" font-family="'IBM Plex Mono',Consolas,monospace">${l.map(([c, t]) => `<tspan fill="${C[c]}">${t}</tspan>`).join('')}</text>`).join('');
   },
+  documento() {
+    const linhas = (x, y, l) => l.map((w, i) => `M${x} ${y + i * 20}h${w}`).join('');
+    return '<path fill="#000" fill-opacity=".25" d="M182 46h300v330H182z"/><path fill="#fff" d="M170 30h252l48 48v290H170z"/><path fill="#ccd8e4" d="M422 30v48h48z"/>'
+      + texto(198, 92, 'A Última Edição', '#1b2a3a', 'font-weight="600" font-size="27"') + '<path fill="#2a6190" d="M198 106h244v4H198z"/><path fill="#dbe7f2" d="M198 128h112v84H198z"/><path fill="#2a6190" fill-opacity=".55" d="M198 212l34-44 26 28 18-18 34 34z"/><circle cx="286" cy="150" r="9" fill="#e8b93c"/>'
+      + `<path stroke="#9aa7b4" stroke-width="5" stroke-linecap="round" d="${linhas(330, 134, [110, 104, 110, 92, 60])}${linhas(200, 240, [240, 228, 240, 216, 236, 130])}"/>`;
+  },
   bandeira: () => '<path fill="#fff" fill-opacity=".12" d="M0 250C90 190 160 220 250 160s190 10 390-70v270H0z"/><path fill="#fff" fill-opacity=".16" d="M0 310c120-60 200-20 300-90s170-70 340-40v180H0z"/><path fill="#000" fill-opacity=".28" d="M0 360c150-30 250-90 400-190 40 50 130 120 240 160v30z"/><path stroke="#fff" stroke-width="5" stroke-linecap="round" d="M400 172V84"/><path fill="#fff" d="M403 86c26-14 44 12 74 0v36c-30 12-48-14-74 0z"/>'
 };
 export function capaPro(cor, tema) {
