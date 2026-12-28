@@ -237,7 +237,12 @@ test('vagas: quem paga dá o curso, só para a família, dentro do plano e do pr
   await assertFails(setDoc(doc(como('beto'), 'usuarios/ana/passes/excel'), { vaga: 'x_1' }));
   await assertSucceeds(vaga(2, { aluno: 'pai', nomeAluno: 'Paulo' }));  // o mesmo curso para outra pessoa
   await assertSucceeds(passe('pai', 'pai_2')); await assertSucceeds(abre('pai'));
-  await assertFails(vaga(2, { aluno: 'ana' }));                  // troca antes de 30 dias
+  await assertFails(vaga(2, { aluno: 'ana' }));                  // nos 7 dias, só marcando a troca
+  await assertSucceeds(vaga(2, { aluno: 'ana', trocou: true }));
+  await assertFails(vaga(2, { aluno: 'pai', trocou: true }));    // uma vez só
+  await assertFails(vaga(2, { aluno: 'pai' }));
+  await poe(p => p('vagas/pai_2', { pagador: 'pai', n: 2, aluno: 'pai', curso: 'excel', desde: Timestamp.fromMillis(Date.now() - 8 * 864e5), ate: futuro }));
+  await assertFails(vaga(2, { aluno: 'ana', trocou: true }));    // passou dos 7 dias
   { const f = como('pai'); await assertFails(writeBatch(f).delete(doc(f, 'vagas/pai_2')).commit()); }
   await poe(p => p('vagas/pai_2', { pagador: 'pai', nomePagador: 'Paulo', n: 2, aluno: 'pai', nomeAluno: 'Paulo', curso: 'excel', desde: Timestamp.fromMillis(Date.now() - 31 * 864e5), ate: futuro }));
   await assertSucceeds(vaga(2, { aluno: 'ana' }));
@@ -261,4 +266,17 @@ test('convite para dividir o plano: sem declaração e com o tipo guardado', asy
   const v = x => { const l = writeBatch(beto); l.set(doc(beto, 'vinculos/pai_beto'), { responsavel: 'pai', aluno: 'beto', nomeResponsavel: 'Paulo', emailResponsavel: 'pai@teste.com', nomeAluno: 'Beto', status: 'ativo', convite: C, criadoEm: serverTimestamp(), ...x }); l.delete(doc(beto, 'convites', C)); return l.commit(); };
   await assertFails(v({}));
   await assertSucceeds(v({ tipo: 'plano' }));
+});
+test('reembolso: só da própria compra e em até 7 dias', async () => {
+  const dias = n => Timestamp.fromMillis(Date.now() - n * 864e5);
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'acessos/ana'), { cursos: { excel: { origem: 'compra', desde: dias(6) }, avulso: { origem: 'compra', desde: dias(8) }, segredo: { origem: 'admin', desde: dias(1) } }, assinatura: { plano: 'dois', desde: dias(6), ate: futuro } }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'acessos/beto'), { assinatura: { plano: 'dois', desde: dias(8), ate: futuro } }));
+  const p = (u, item) => setDoc(doc(como(u), `pedidos/${u}_reembolso_${item}`), { uid: u, email: u + '@teste.com', tipo: 'reembolso', item, status: 'novo', criadoEm: serverTimestamp() });
+  await assertSucceeds(p('ana', 'excel'));
+  await assertSucceeds(p('ana', 'dois'));
+  await assertFails(p('ana', 'avulso'));    // fora do prazo
+  await assertFails(p('ana', 'segredo'));   // não foi compra
+  await assertFails(p('ana', 'nada'));
+  await assertFails(p('beto', 'dois'));
+  await assertFails(p('novo', 'excel'));    // sem nenhum acesso
 });

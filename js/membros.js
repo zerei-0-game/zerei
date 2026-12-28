@@ -1,6 +1,6 @@
 import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, temPreco, linkSeguro } from './base.js';
 import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado, abertos, proxima } from './progresso.js';
-import { planosAbertos, cartaoPlano, VENDAS, lerVagas, guardarPasses, quadroVagas } from './plano.js';
+import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO, reembolsaveis, lerVagas, guardarPasses, quadroVagas } from './plano.js';
 import { cena } from './pixel.js';
 import { usaCaminho, caminho } from './caminho.js';
 import { lerVinculos, supervisionado, gravarBoletim, cronometro, telaFamilia } from './familia.js';
@@ -127,7 +127,7 @@ async function curso(id) {
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>${p && mods.length ? barra(r.parte, r.dito) + `<span>${r.dito}</span>` : ''}
     <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b class="valor-g">${esc(preco(c))}</b>`}${!livre && breve ? `<span class="selo">${VENDAS}</span>` : ''}${botao}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
-    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}</div>
+    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
     <div style="box-shadow:var(--moldura);margin:4px">${capa(c)}</div></div>
     ${mods.length ? `<div class="pilha"><div class="linha entre"><h2>Módulos</h2><div class="modos" role="group" aria-label="Como ver os módulos"><button data-modo="caminho" aria-pressed="${trilha}">Caminho</button><button data-modo="lista" aria-pressed="${!trilha}">Lista</button></div></div>${livre && mods.some(m => m.teste) ? '<p>Cada módulo abre quando você zera o anterior. Já sabe o assunto? Acerte 80% do teste e pule para ele.</p>' : ''}${admin ? `<label class="marca-ok"><input type="checkbox" id="rev" ${rev ? 'checked' : ''}>Abrir todos os módulos para revisar (só o admin vê)</label>` : ''}${trilha ? caminho(c, p, livre, rev) : `<div class="caixa"><ol class="lista">${mods.map(linha).join('')}</ol></div>`}</div>` : ''}${cert}</div>`;
   return { html, liga: () => {
@@ -150,9 +150,9 @@ async function avisar(c) {
 // Enquanto não há pagamento automático: registra o pedido, abre o link de pagamento e o admin libera.
 async function comprar(tipo, item, nome, link) {
   const url = linkSeguro(link);
-  if (!await perguntar(nome, url
+  if (!await perguntar(nome, REEMBOLSO + ' ' + (url
     ? `Você vai para a página de pagamento. Use o mesmo e-mail da sua conta (${u.email}). A liberação acontece depois que o pagamento for conferido.`
-    : `Vamos registrar seu pedido, e a Zerei responde no e-mail ${u.email} com o pagamento.`, url ? 'Ir para o pagamento' : 'Fazer o pedido')) return;
+    : `Vamos registrar seu pedido, e a Zerei responde no e-mail ${u.email} com o pagamento.`), url ? 'Ir para o pagamento' : 'Fazer o pedido')) return;
   await pedir(u, tipo, item);
   if (url) location.href = url;
   else aviso('Pedido registrado. A resposta chega no seu e-mail.');
@@ -186,21 +186,31 @@ async function assinatura() {
   const cancelando = a?.status === 'cancelada' || peds.some(p => p.tipo === 'cancelar' && p.status === 'novo');
   const ofertas = planosAbertos(planos), nomePlano = k => planos.itens?.[k]?.nome || (k === a?.plano && a.nome) || 'Plano';
   const quadro = assinante() && a.vagas > 0 ? quadroVagas(u, a, vagas, fam, vit, async () => { await carregarVagas(); await rota(); }) : null;
+  const devolver = reembolsaveis(acesso), pediu = x => peds.some(p => p.tipo === 'reembolso' && p.item === x.item && p.status === 'novo'), oque = x => x.plano ? nomePlano(x.item) : vit.find(c => c.id === x.item)?.titulo || x.item;
+  const reembolso = devolver.length ? `<section class="pilha"><h2>Reembolso</h2><p>Você pode pedir o dinheiro de volta em até 7 dias depois da liberação. Quando a devolução é feita, o acesso é encerrado.</p><div class="caixa"><ul class="lista">${devolver.map(x => `<li><div class="cresce"><strong>${esc(oque(x))}</strong><span>Prazo: até ${new Date(x.fim).toLocaleDateString('pt-BR')}</span></div>${pediu(x) ? '<span class="selo breve">Pedido em análise</span>' : `<button class="btn peq claro" data-devolve="${esc(x.item)}">Pedir reembolso</button>`}</li>`).join('')}</ul></div></section>` : '';
   let html = '<div class="painel"><h1>Assinatura</h1>';
   if (assinante()) html += `<div class="vazio"><h2>${esc(nomePlano(a.plano))}</h2><p>${cancelando
-    ? `Cancelamento pedido. Seu acesso continua até ${data(a.ate)}.` : `Ativa até ${data(a.ate)}.`}</p>${cancelando ? '' : '<button class="btn claro" id="cancela">Cancelar assinatura</button>'}</div>${quadro ? quadro.html : ''}`;
+    ? `Cancelamento pedido. Seu acesso continua até ${data(a.ate)}.` : `Ativa até ${data(a.ate)}.`}</p>${cancelando ? '' : '<button class="btn claro" id="cancela">Cancelar assinatura</button>'}</div>${devolver.some(x => x.plano) ? reembolso : ''}${quadro ? quadro.html : ''}`;
   else {
     if (a?.ate) html += `<p>Sua assinatura terminou em ${data(a.ate)}.</p>`;
-    html += ofertas.length ? `<div class="planos">${ofertas.map(x => cartaoPlano(x, site.vendas ? `<button class="btn" data-plano="${esc(x.id)}">Assinar</button>` : '', peds.some(p => p.tipo === 'plano' && p.item === x.id && p.status === 'novo') ? '<span class="selo breve">Pedido em análise</span>' : '')).join('')}</div>${site.vendas ? '' : `<p>${VENDAS} Estes são os preços previstos.</p>`}`
+    html += ofertas.length ? `<div class="planos">${ofertas.map(x => cartaoPlano(x, site.vendas ? `<button class="btn" data-plano="${esc(x.id)}">Assinar</button>` : '', peds.some(p => p.tipo === 'plano' && p.item === x.id && p.status === 'novo') ? '<span class="selo breve">Pedido em análise</span>' : '')).join('')}</div>${site.vendas ? '' : `<p>${VENDAS} Estes são os preços previstos.</p>`}<p>${REEMBOLSO}</p>`
       : '<div class="vazio"><h2>A assinatura ainda não abriu</h2><p>Enquanto isso, veja os cursos na vitrine e entre na lista dos que estão em produção.</p><a class="btn" href="#vitrine">Ver a vitrine</a></div>';
     const noPlano = vit.filter(c => c.noPlano);
     html += `<div class="duas-col"><div class="caixa"><h2>Assinar</h2><ul class="ha"><li>Você escolhe quantos cursos quer</li><li>No plano família, cada curso pode ir para uma pessoa, com a própria conta e o próprio progresso</li><li>O acesso vale enquanto a assinatura estiver ativa</li><li>Se cancelar, você joga até o fim do período pago</li></ul>${noPlano.length ? `<p>No plano: ${noPlano.map(c => `<a href="#curso/${esc(c.id)}">${esc(c.titulo)}</a>${c.status === 'em_breve' ? ' (em produção)' : ''}`).join(', ')}.</p>` : ''}</div>
       <div class="caixa"><h2>Comprar um curso</h2><ul class="ha"><li>Você paga uma vez, só pelo curso que quer</li><li>O curso fica seu para sempre</li><li>Não depende de assinatura</li></ul></div></div>`;
   }
-  const TIPO = { curso: 'Compra de curso', plano: 'Assinatura', cancelar: 'Cancelamento', aviso: 'Aviso de lançamento' }, ST = { novo: 'Em análise', feito: 'Concluído', recusado: 'Não aprovado' };
-  if (peds.length) html += `<div class="pilha"><h2>Seus pedidos</h2><div class="caixa"><ul class="lista">${peds.sort((x, y) => y.criadoEm - x.criadoEm).map(p => `<li><div class="cresce"><strong>${TIPO[p.tipo]}: ${esc((p.tipo === 'plano' || p.tipo === 'cancelar') ? nomePlano(p.item) : vit.find(c => c.id === p.item)?.titulo || p.item)}</strong><span>${data(p.criadoEm)}</span></div><span class="selo">${p.tipo === 'aviso' && p.status === 'novo' ? 'Na lista' : ST[p.status] || ''}</span></li>`).join('')}</ul></div></div>`;
+  if (!(assinante() && devolver.some(x => x.plano))) html += reembolso;
+  const TIPO = { reembolso: 'Reembolso', curso: 'Compra de curso', plano: 'Assinatura', cancelar: 'Cancelamento', aviso: 'Aviso de lançamento' }, ST = { novo: 'Em análise', feito: 'Concluído', recusado: 'Não aprovado' };
+  if (peds.length) html += `<div class="pilha"><h2>Seus pedidos</h2><div class="caixa"><ul class="lista">${peds.sort((x, y) => y.criadoEm - x.criadoEm).map(p => `<li><div class="cresce"><strong>${TIPO[p.tipo]}: ${esc(p.tipo === 'plano' || p.tipo === 'cancelar' ? nomePlano(p.item) : vit.find(c => c.id === p.item)?.titulo || planos.itens?.[p.item]?.nome || p.item)}</strong><span>${data(p.criadoEm)}</span></div><span class="selo">${p.tipo === 'aviso' && p.status === 'novo' ? 'Na lista' : ST[p.status] || ''}</span></li>`).join('')}</ul></div></div>`;
   return { html: html + '</div>', liga: () => {
     quadro?.liga();
+    $$('[data-devolve]').forEach(b => b.onclick = () => acao(b, async () => {
+      const x = devolver.find(d => d.item === b.dataset.devolve);
+      if (!await perguntar('Pedir reembolso?', `A Zerei devolve o valor de ${oque(x)} e encerra o acesso${x.plano && a.vagas ? ', inclusive das pessoas do plano' : ''}. A resposta chega no e-mail ${u.email}.`, 'Pedir reembolso')) return;
+      await pedir(u, 'reembolso', x.item);
+      aviso('Pedido de reembolso registrado.');
+      rota();
+    }));
     $$('[data-plano]').forEach(b => b.onclick = () => acao(b, async () => { const k = b.dataset.plano; await comprar('plano', k, nomePlano(k), planos.itens[k].linkPagamento); }));
     if ($('#cancela')) $('#cancela').onclick = e => acao(e.currentTarget, async () => {
       if (!await perguntar('Cancelar assinatura?', `Você continua com acesso até ${data(a.ate)}.`, 'Cancelar assinatura')) return;

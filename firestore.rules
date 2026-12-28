@@ -194,7 +194,8 @@ service cloud.firestore {
         && request.resource.data.vaga is string && request.resource.data.vaga.matches('[A-Za-z0-9]+_[0-9]+');
     }
 
-    // Vagas do plano. Quem paga escolhe a pessoa e o curso; a troca só abre depois de 30 dias.
+    // Vagas do plano. Quem paga escolhe a pessoa e o curso; a troca abre depois de 30 dias,
+    // e há uma troca por arrependimento nos primeiros 7 (fica marcada em 'trocou').
     match /vagas/{id} {
       function plano() { return get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data.assinatura; }
       function daCasa(aluno) {
@@ -209,14 +210,16 @@ service cloud.firestore {
       }
       function escolha() {
         let v = request.resource.data;
-        return v.keys().hasOnly(['pagador', 'nomePagador', 'n', 'aluno', 'nomeAluno', 'curso', 'desde', 'ate'])
+        return v.keys().hasOnly(['pagador', 'nomePagador', 'n', 'aluno', 'nomeAluno', 'curso', 'desde', 'ate', 'trocou'])
           && v.desde == request.time && daCasa(v.aluno) && (v.aluno == request.auth.uid || plano().get('pessoas', 1) > 1) && noPlano(v.curso)
           && v.nomePagador is string && v.nomePagador.size() <= 80 && v.nomeAluno is string && v.nomeAluno.size() <= 80;
       }
       allow read: if logado() && (resource.data.pagador == request.auth.uid || resource.data.aluno == request.auth.uid);
       allow create: if logado() && doPlano() && escolha();
       allow update: if logado() && doPlano() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ate'])
-        || (escolha() && request.time > resource.data.desde + duration.value(30, 'd')));
+        || (escolha() && (request.time > resource.data.desde + duration.value(30, 'd')
+          || (request.time < resource.data.desde + duration.value(7, 'd')
+              && resource.data.get('trocou', false) == false && request.resource.data.get('trocou', false) == true))));
       allow read, write: if admin();
     }
 
@@ -227,6 +230,13 @@ service cloud.firestore {
 
     // Um documento por pessoa + tipo + item, então ninguém consegue encher a caixa de pedidos.
     match /pedidos/{id} {
+      // Reembolso: até 7 dias depois da liberação da compra ou da primeira assinatura.
+      function noPrazo(item) {
+        let a = get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data;
+        let limite = request.time - duration.value(7, 'd');
+        return (a.get(['cursos', item, 'origem'], '') == 'compra' && a.cursos[item].desde > limite)
+          || (a.get(['assinatura', 'plano'], '') == item && a.get(['assinatura', 'desde'], timestamp.value(0)) > limite);
+      }
       function pedidoOk() {
         let p = request.resource.data;
         return p.keys().hasOnly(['uid', 'email', 'tipo', 'item', 'status', 'criadoEm'])
@@ -239,6 +249,7 @@ service cloud.firestore {
             (p.tipo in ['curso', 'aviso'] && exists(/databases/$(db)/documents/cursos/$(p.item)))
             || (p.tipo == 'plano' && get(/databases/$(db)/documents/config/planos).data.itens[p.item].ativo == true)
             || (p.tipo == 'cancelar' && get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data.assinatura.plano == p.item)
+            || (p.tipo == 'reembolso' && noPrazo(p.item))
           );
       }
       allow read: if logado() && resource.data.uid == request.auth.uid;

@@ -2,7 +2,7 @@ import { $, $$, esc, ler, cursosDaVitrine, usuario, capa, preco } from './base.j
 import { desenho } from './pixel.js';
 import { fase0 } from './fase0.js';
 import { usarTema } from './ajustes.js';
-import { planosAbertos, cartaoPlano, VENDAS } from './plano.js';
+import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO } from './plano.js';
 
 fase0($('#fase'), $('#cena'));
 $$('[data-d]').forEach(e => e.innerHTML = desenho(e.dataset.d));
@@ -34,6 +34,7 @@ Promise.all([ler('config', 'planos'), ler('config', 'site')]).then(([p, s]) => {
   const html = planosAbertos(p).map(x => cartaoPlano(x, s?.vendas ? '<a class="btn" href="membros.html#assinatura">Assinar</a>' : '')).join('');
   $('#listaPlanos').innerHTML = html;
   $('#planos').hidden = !html;
+  $('#devolve').textContent = REEMBOLSO;
   $('#fechado').hidden = !!s?.vendas;
   $('#fechado').textContent = VENDAS + ' Estes são os preços previstos. Com a conta grátis, você entra na lista de cada curso.';
 }).catch(console.error);

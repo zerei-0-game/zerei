@@ -281,7 +281,9 @@ function gerenciar(x, a, cs) {
 }
 
 // O que fica em acessos/{uid}.assinatura. vagas 0 = todos os cursos do plano, para uma pessoa.
-const assinar = (k, ate, antes) => ({ plano: k, nome: planos[k]?.nome || antes?.nome || k, vagas: planos[k]?.cursos ?? antes?.vagas ?? 0, pessoas: planos[k]?.pessoas ?? antes?.pessoas ?? 1, status: 'ativa', ate });
+const assinar = (k, ate, antes) => ({ plano: k, nome: planos[k]?.nome || antes?.nome || k, vagas: planos[k]?.cursos ?? antes?.vagas ?? 0, pessoas: planos[k]?.pessoas ?? antes?.pessoas ?? 1, status: 'ativa', ate,
+  // O prazo de reembolso conta da primeira assinatura, não de cada renovação.
+  desde: antes?.plano === k && antes.desde && antes.ate.toMillis() > Date.now() ? antes.desde : fb.Timestamp.now() });
 // As vagas guardam a mesma validade da assinatura: renovou, estendem; diminuiu ou acabou, saem.
 async function acertarVagas(l, uid, a) {
   for (const v of await lista(fb.query(fb.collection(db, 'vagas'), fb.where('pagador', '==', uid)))) {
@@ -300,20 +302,22 @@ function somar(plano, ate) {
 /* ---------- pedidos ---------- */
 async function pedidos() {
   const [ps, cs] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos(), lerPlanos()]);
-  const nome = p => ['plano', 'cancelar'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || p.item;
+  const nome = p => ['plano', 'cancelar'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || nomePlano(p.item);
   ps.sort((a, b) => b.criadoEm - a.criadoEm);
   const abertos = ps.filter(p => p.status === 'novo' && p.tipo !== 'aviso'), espera = ps.filter(p => p.tipo === 'aviso' && p.status === 'novo'), velhos = ps.filter(p => p.status !== 'novo').slice(0, 50);
-  const OQUE = { curso: 'quer comprar', plano: 'quer assinar', cancelar: 'quer cancelar' }, SIM = { curso: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento' };
+  const OQUE = { curso: 'quer comprar', plano: 'quer assinar', cancelar: 'quer cancelar', reembolso: 'quer o dinheiro de volta' }, SIM = { curso: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento', reembolso: 'Já devolvi, tirar acesso' };
   const porCurso = Object.entries(espera.reduce((o, p) => ((o[p.item] ||= []).push(p.email), o), {}));
-  return { html: `<div class="painel"><h1>Pedidos</h1><p>Confira se o pagamento caiu na sua conta antes de liberar.</p>
-    ${abertos.length ? `<ul class="lista">${abertos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${OQUE[p.tipo]}: ${esc(nome(p))}, em ${data(p.criadoEm)}</span></div><button class="btn peq" data-sim="${esc(p.id)}">${SIM[p.tipo]}</button><button class="btn peq claro" data-nao="${esc(p.id)}">Recusar</button></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada esperando você</h2><p>Compras, assinaturas e cancelamentos aparecem aqui.</p></div>'}
+  return { html: `<div class="painel"><h1>Pedidos</h1><p>Confira se o pagamento caiu na sua conta antes de liberar. No reembolso, devolva o dinheiro primeiro, onde a pessoa pagou, e depois confirme aqui. Não recuse um pedido feito dentro dos 7 dias: a lei garante esse prazo em compra pela internet.</p>
+    ${abertos.length ? `<ul class="lista">${abertos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${OQUE[p.tipo]}: ${esc(nome(p))}, em ${data(p.criadoEm)}</span></div><button class="btn peq" data-sim="${esc(p.id)}">${SIM[p.tipo]}</button><button class="btn peq claro" data-nao="${esc(p.id)}">Recusar</button></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada esperando você</h2><p>Compras, assinaturas, cancelamentos e reembolsos aparecem aqui.</p></div>'}
     ${porCurso.length ? `<h2>Lista de espera</h2><ul class="lista">${porCurso.map(([id, es]) => `<li><div class="cresce"><strong>${esc(nome({ item: id }))}</strong><span>${es.length} ${es.length > 1 ? 'pessoas' : 'pessoa'}</span></div><button class="btn peq claro" data-copia="${esc(es.join(', '))}">Copiar e-mails</button></li>`).join('')}</ul>` : ''}
     ${velhos.length ? `<h2>Resolvidos</h2><ul class="lista">${velhos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${esc(nome(p))}, em ${data(p.criadoEm)}</span></div><span class="selo">${p.status === 'feito' ? 'Concluído' : 'Recusado'}</span></li>`).join('')}</ul>` : ''}</div>`,
   liga: () => {
     $$('[data-copia]').forEach(b => b.onclick = () => acao(b, async () => { await navigator.clipboard.writeText(b.dataset.copia); aviso('E-mails copiados.'); }));
     $$('[data-nao]').forEach(b => b.onclick = () => acao(b, async () => { await fb.updateDoc(fb.doc(db, 'pedidos', b.dataset.nao), { status: 'recusado' }); rota(); }));
     $$('[data-sim]').forEach(b => b.onclick = () => acao(b, async () => {
-      const p = ps.find(x => x.id === b.dataset.sim), ref = fb.doc(db, 'acessos', p.uid), a = await ler('acessos', p.uid) || {}, l = fb.writeBatch(db);
+      const p = ps.find(x => x.id === b.dataset.sim);
+      if (p.tipo === 'reembolso' && !await perguntar('Já devolveu o dinheiro?', `O acesso de ${p.email} a ${nome(p)} é encerrado agora. O site não devolve o valor sozinho.`, 'Já devolvi')) return;
+      const ref = fb.doc(db, 'acessos', p.uid), a = await ler('acessos', p.uid) || {}, l = fb.writeBatch(db);
       if (p.tipo === 'curso') l.set(ref, { cursos: { [p.item]: { origem: 'compra', desde: fb.Timestamp.now() } } }, { merge: true });
       if (p.tipo === 'plano') {
         const nova = assinar(p.item, fb.Timestamp.fromDate(somar(p.item, a.assinatura?.ate)), a.assinatura);
@@ -321,9 +325,11 @@ async function pedidos() {
         await acertarVagas(l, p.uid, nova);
       }
       if (p.tipo === 'cancelar' && a.assinatura) l.set(ref, { assinatura: { status: 'cancelada' } }, { merge: true });
+      if (p.tipo === 'reembolso' && a.assinatura?.plano === p.item) { l.update(ref, { assinatura: fb.deleteField() }); await acertarVagas(l, p.uid, null); }
+      else if (p.tipo === 'reembolso' && a.cursos?.[p.item]) l.set(ref, { cursos: { [p.item]: fb.deleteField() } }, { merge: true });
       l.update(fb.doc(db, 'pedidos', p.id), { status: 'feito' });
       await l.commit();
-      aviso(p.tipo === 'cancelar' ? 'Cancelada. O acesso segue até o fim do período pago.' : 'Acesso liberado.');
+      aviso(p.tipo === 'cancelar' ? 'Cancelada. O acesso segue até o fim do período pago.' : p.tipo === 'reembolso' ? 'Acesso encerrado.' : 'Acesso liberado.');
       rota();
     }));
   } };
