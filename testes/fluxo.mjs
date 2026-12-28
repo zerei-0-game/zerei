@@ -110,7 +110,7 @@ try {
   // Aluno agora tem tudo, cancela e continua com acesso
   await al.goto(B + 'membros.html#cursos'); await al.reload();
   await al.waitForSelector('text=Seu para sempre'); await foto(al, 'aluno-cursos');
-  await al.click('text=Ver os módulos'); await al.click('.lista li:nth-child(2) >> text=Jogar');
+  await al.click('text=Ver os módulos'); await al.waitForSelector('.caminho'); assert.equal(await al.locator('a.no').count(), 1); await al.click('.no.fechado'); await toast(al, 'para abrir esta fase'); await foto(al, 'caminho'); await semRolagem(al, 'caminho'); await al.click('[data-modo=lista]'); await al.waitForSelector('.lista'); await al.click('.lista li:nth-child(2) >> text=Jogar');
   const q = al.frameLocator('iframe'), voltar = () => al.click('.jogo a');
   await q.locator('text=oi Ana, vezes 0, comum 0').waitFor(); await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")');
   await q.locator('#b').click(); await voltar(); await al.waitForSelector('.lista li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
@@ -133,6 +133,7 @@ try {
   await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await foto(v, 'certificado');
   await v.pdf({ path: FOTOS + '/certificado.pdf', preferCSSPageSize: true, printBackground: true });
   await v.goto(B + 'certificado.html?c=AAAABBBBCCCC'); await v.waitForSelector('text=Nenhum certificado com esse código');
+  await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.click('[data-modo=caminho]'); await al.waitForSelector('.chegada:not(.fechado)'); await foto(al, 'caminho-zerado'); await al.click('[data-modo=lista]'); await al.waitForSelector('.lista');
   await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=3 de 3 módulos zerados'); await foto(al, 'aluno-cursos-progresso');
   await al.goto(B + 'membros.html#assinatura'); await al.click('#cancela'); await al.click('dialog [value=sim]');
   await al.waitForSelector('text=Cancelamento pedido'); await foto(al, 'aluno-assinatura'); await semRolagem(al, 'assinatura');
@@ -142,6 +143,26 @@ try {
   // O admin não aparece no menu de ninguém; o atalho fica em Conta, só para quem é admin
   assert.equal(await al.locator('a[href="admin.html"]').count(), 0); await adm.goto(B + 'membros.html#conta'); await adm.waitForSelector('#adm'); assert.equal(await adm.locator('.topo a[href="admin.html"]').count(), 0); await foto(adm, 'conta-admin');
   await al.goto(B + 'membros.html#vitrine'); await al.waitForSelector('.curso'); await foto(al, 'vitrine-membros'); await semRolagem(al, 'vitrine dos membros');
+  // Supervisão: o responsável convida, o aluno aceita, o resumo aparece e o aluno encerra
+  const pai = await pessoa(1200);
+  await criar(pai, 'Paulo Lima', 'pai@teste.com'); await pai.goto(B + 'membros.html#familia'); await pai.waitForSelector('text=Enviar confirmação');
+  const pid = await pai.evaluate(async () => (await import('./js/base.js')).auth.currentUser.uid);
+  await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-zerei/accounts:update', { method: 'POST', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ localId: pid, emailVerified: true }) }).then(r => assert.ok(r.ok));
+  await pai.click('#ja'); await pai.check('#fresp input'); await pai.click('#fresp .btn'); await pai.waitForSelector('#dconv[open]'); await pai.screenshot({ path: FOTOS + '/convite.png' });
+  const cod = (await pai.textContent('.codigo')).trim(); await pai.click('#dconv >> text=Fechar');
+  await al.goto(B + 'membros.html#familia'); await al.fill('#cod', cod); await al.click('text=Abrir convite'); await al.waitForSelector('text=Paulo Lima quer acompanhar'); await foto(al, 'convite-aluno'); await semRolagem(al, 'convite'); await al.click('text=Aceitar'); await al.waitForSelector('text=Quem acompanha você'); await foto(al, 'familia-aluno');
+  await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=Paulo Lima acompanha seu desempenho');
+  await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado/' + await al.evaluate(async () => (await (await import('./js/base.js')).ler('cursos', 'excel-do-zero-ao-avancado')).modulos[1].id));
+  await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")'); await voltar(); await al.waitForSelector('.lista');
+  await pai.reload(); await pai.waitForSelector('text=3 de 3 módulos zerados'); await foto(pai, 'familia-pai'); await pai.click('text=Ver o desempenho'); await pai.waitForSelector('text=Nota 92'); await foto(pai, 'desempenho');
+  await pai.setViewportSize({ width: 390, height: 850 }); await foto(pai, 'desempenho-celular'); await semRolagem(pai, 'desempenho');
+  await al.goto(B + 'membros.html#familia'); await al.click('text=Parar'); await al.click('dialog [value=sim]'); await toast(al, 'acompanhamento parou');
+  await pai.goto(B + 'membros.html#familia'); await pai.waitForSelector('text=Acompanhe os estudos em família'); assert.equal(await pai.locator('text=Ver o desempenho').count(), 0);
+  // Agora o aluno chama, o responsável aceita e o aluno confirma
+  await al.waitForSelector('text=Acompanhe os estudos'); await al.click('#faluno .btn'); await al.waitForSelector('#dconv[open]'); const cod2 = (await al.textContent('.codigo')).trim().replaceAll('-', ''); await al.click('#dconv >> text=Fechar');
+  await pai.goto(B + 'membros.html#familia/convite/' + cod2); await pai.check('#fac input'); await pai.click('#fac .btn'); await pai.waitForSelector('text=Falta Ana');
+  await al.goto(B + 'membros.html#cursos'); await al.reload(); await al.click('text=Ver quem é'); await al.waitForSelector('text=pai@teste.com'); await foto(al, 'familia-pendente'); await al.click('[data-sim]'); await al.waitForSelector('text=Quem acompanha você');
+  await pai.reload(); await pai.waitForSelector('text=Ver o desempenho'); await semRolagem(pai, 'família');
   for (const h of ['cursos', 'alunos', 'pedidos', 'site', 'curso/excel-do-zero-ao-avancado']) { await adm.setViewportSize({ width: 390, height: 850 }); await adm.goto(B + 'admin.html#' + h); await adm.waitForTimeout(500); await semRolagem(adm, 'admin ' + h); }
   assert.deepEqual(erros, []);
   console.log('FLUXO OK');

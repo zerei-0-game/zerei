@@ -59,11 +59,12 @@ export async function abrirProgresso(u, curso, mod) {
   };
 }
 
-export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar) {
+export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou) {
   const manda = m => quadro.contentWindow?.postMessage({ zerei: 1, ...m }, '*');
-  const config = () => ({ geral: cfg.geral, curso: cfg.curso });
+  const config = () => { const { modulos, ...geral } = cfg.geral; return { geral, curso: cfg.curso }; };
   const ouve = e => {
     if (e.source !== quadro.contentWindow || e.data?.zerei !== 1) return;
+    usou?.();
     if (e.data.tipo === 'pronto') manda({ tipo: 'estado', nome, dados: prog.dados, comum: prog.comum, config: config() });
     if (e.data.tipo === 'configurar' && e.data.curso) { configurar(e.data.curso); manda({ tipo: 'config', config: config() }); }
     if (e.data.tipo === 'salvar') {

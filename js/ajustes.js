@@ -5,7 +5,8 @@ import { $, $$, esc, fb, db, ler, acao, aviso } from './base.js';
 export const GERAIS = [
   { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do curso, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
   { id: 'letra', titulo: 'Tamanho da letra nos jogos', padrao: 'normal', itens: [{ v: 'normal', t: 'Normal' }, { v: 'grande', t: 'Grande' }] },
-  { id: 'animacoes', titulo: 'Animações nos jogos', padrao: true, itens: [{ v: true, t: 'Ligadas' }, { v: false, t: 'Desligadas' }] }
+  { id: 'animacoes', titulo: 'Animações nos jogos', padrao: true, itens: [{ v: true, t: 'Ligadas' }, { v: false, t: 'Desligadas' }] },
+  { id: 'modulos', titulo: 'Como ver os módulos', texto: 'No automático, quem tem até 17 anos vê o caminho, e quem tem 18 ou mais vê a lista.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático' }, { v: 'caminho', t: 'Caminho' }, { v: 'lista', t: 'Lista' }] }
 ];
 // Só vale o que está na lista de opções; o resto cai no padrão.
 export const completar = (opcoes, v) => Object.fromEntries((opcoes || []).map(o => [o.id, o.itens.some(i => i.v === v?.[o.id]) ? v[o.id] : o.padrao]));
@@ -25,7 +26,11 @@ export async function lerAjustes(u, c) {
   const [g, e] = await Promise.all([ler('usuarios', u.uid, 'ajustes', 'geral'), c && ler('usuarios', u.uid, 'ajustes', c.id)]);
   return { geral: completar(GERAIS, g?.valores), curso: completar(c?.opcoes, e?.valores), semIdade: g?.valores?.idade == null };
 }
-export const salvarAjustes = (u, id, opcoes, v) => fb.setDoc(fb.doc(db, 'usuarios', u.uid, 'ajustes', id), { valores: completar(opcoes, v) });
+export const salvarAjustes = (u, id, opcoes, v, semIdade) => {
+  const valores = completar(opcoes, v);
+  if (semIdade) delete valores.idade; // quem ainda não respondeu continua sendo perguntado
+  return fb.setDoc(fb.doc(db, 'usuarios', u.uid, 'ajustes', id), { valores });
+};
 
 const campos = (opcoes, v) => opcoes.map((o, n) => `<fieldset class="opcao"><legend>${esc(o.titulo)}</legend>${o.texto ? `<p>${esc(o.texto)}</p>` : ''}<div>${o.itens.map((i, k) =>
   `<label><input type="radio" name="o${n}" value="${k}" ${i.v === v[o.id] ? 'checked' : ''}><span>${esc(i.t)}</span></label>`).join('')}</div></fieldset>`).join('');

@@ -145,3 +145,58 @@ test('curso em produção abre para quem o admin liberou', async () => {
   await assertFails(le('ana', 'cursos/avulso/conteudo/m1'));
   await assertFails(le('assina', 'cursos/avulso/conteudo/m1'));
 });
+test('supervisão: convite, confirmação do aluno, boletim e fim', async () => {
+  const pai = env.authenticatedContext('pai', { email: 'pai@teste.com', email_verified: true }).firestore(), sem = como('pai'), ana = como('ana'), beto = como('beto');
+  const C = 'ABCDEFGHJKLM', D = 'BBCDEFGHJKLM', agora = () => serverTimestamp();
+  const cp = x => ({ de: 'pai', papel: 'responsavel', nome: 'Paulo', email: 'pai@teste.com', declarou: true, criadoEm: agora(), ...x });
+  const bol = { titulo: 'Excel', modulos: [{ id: 'm1', feitas: 1 }], dias: { '2026-12-28': 5 }, atualizadoEm: serverTimestamp() }, B = 'usuarios/ana/boletim/excel';
+  await assertSucceeds(setDoc(doc(ana, B), bol));
+  await assertFails(setDoc(doc(ana, B), { ...bol, dados: 'x' }));
+  await assertFails(setDoc(doc(beto, B), bol));
+  await assertFails(getDoc(doc(pai, B)));
+  await assertFails(le('chefe', B));
+  // convite do responsável: só com e-mail conferido, declaração e identidade certa
+  await assertFails(setDoc(doc(sem, 'convites', C), cp()));
+  await assertFails(setDoc(doc(pai, 'convites', C), cp({ declarou: false })));
+  await assertFails(setDoc(doc(pai, 'convites', C), cp({ email: 'mae@teste.com' })));
+  await assertFails(setDoc(doc(pai, 'convites', C), cp({ de: 'ana' })));
+  await assertSucceeds(setDoc(doc(pai, 'convites', C), cp()));
+  await assertSucceeds(getDoc(doc(ana, 'convites', C)));
+  await assertFails(getDoc(doc(como(), 'convites', C)));
+  await assertFails(getDocs(collection(ana, 'convites')));
+  await assertFails(updateDoc(doc(pai, 'convites', C), { nome: 'Outro' }));
+  const vinc = (f, id, x, cod, apaga = true) => { const l = writeBatch(f); l.set(doc(f, 'vinculos', id), { responsavel: 'pai', aluno: 'ana', nomeResponsavel: 'Paulo', emailResponsavel: 'pai@teste.com', nomeAluno: 'Ana', status: 'ativo', convite: cod, criadoEm: agora(), ...x }); if (apaga) l.delete(doc(f, 'convites', cod)); return l.commit(); };
+  await assertFails(vinc(pai, 'pai_ana', {}, C));                       // o responsável não se liga sozinho
+  await assertFails(vinc(ana, 'pai_ana', { emailResponsavel: 'x@x.com' }, C));
+  await assertFails(vinc(ana, 'pai_beto', { aluno: 'beto' }, C));       // nem o aluno liga outra pessoa
+  await assertFails(vinc(ana, 'pai_ana', {}, C, false));                // o convite precisa sumir
+  await assertFails(setDoc(doc(ana, 'vinculos/pai_ana'), { responsavel: 'pai', aluno: 'ana', status: 'ativo' }));
+  await assertFails(writeBatch(beto).delete(doc(beto, 'convites', C)).commit());
+  await assertSucceeds(vinc(ana, 'pai_ana', {}, C));
+  await assertSucceeds(getDoc(doc(pai, B)));
+  await assertFails(getDoc(doc(pai, 'usuarios/ana/progresso/excel')));
+  await assertFails(getDoc(doc(pai, 'usuarios/ana')));
+  await assertFails(getDoc(doc(beto, 'vinculos/pai_ana')));
+  await assertFails(getDoc(doc(pai, 'usuarios/beto/boletim/excel')));
+  await assertSucceeds(getDocs(query(collection(pai, 'vinculos'), where('responsavel', '==', 'pai'))));
+  await assertFails(getDocs(collection(pai, 'vinculos')));
+  await assertFails(vinc(ana, 'pai_ana', {}, C));                       // convite usado não vale de novo
+  await assertSucceeds(writeBatch(ana).delete(doc(ana, 'vinculos/pai_ana')).commit());
+  await assertFails(getDoc(doc(pai, B)));
+  // convite do aluno: o responsável aceita, fica pendente até o aluno confirmar
+  await assertSucceeds(setDoc(doc(ana, 'convites', D), { de: 'ana', papel: 'aluno', nome: 'Ana', criadoEm: agora() }));
+  await assertFails(vinc(pai, 'pai_ana', { status: 'ativo' }, D));
+  await assertFails(vinc(sem, 'pai_ana', { status: 'pendente' }, D));
+  await assertSucceeds(vinc(pai, 'pai_ana', { status: 'pendente' }, D));
+  await assertFails(getDoc(doc(pai, B)));
+  await assertFails(updateDoc(doc(pai, 'vinculos/pai_ana'), { status: 'ativo' }));
+  await assertFails(updateDoc(doc(ana, 'vinculos/pai_ana'), { status: 'ativo', nomeResponsavel: 'X' }));
+  await assertSucceeds(updateDoc(doc(ana, 'vinculos/pai_ana'), { status: 'ativo' }));
+  await assertSucceeds(getDocs(collection(pai, 'usuarios/ana/boletim')));
+  await assertSucceeds(writeBatch(pai).delete(doc(pai, 'vinculos/pai_ana')).commit());
+  await assertFails(getDoc(doc(pai, B)));
+  // convite vencido
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'convites', C), cp({ criadoEm: Timestamp.fromMillis(Date.now() - 3 * 864e5) })));
+  await assertFails(getDoc(doc(ana, 'convites', C)));
+  await assertFails(vinc(ana, 'pai_ana', {}, C));
+});

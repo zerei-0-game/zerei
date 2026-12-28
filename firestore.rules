@@ -119,6 +119,64 @@ service cloud.firestore {
       allow list, update, delete: if admin();
     }
 
+    // Supervisão: um responsável acompanha um aluno. Quem libera é sempre o aluno, vendo nome e e-mail do responsável.
+    //  - convites/{codigo} vale 48 horas e some quando é usado.
+    //  - vinculos/{responsavel}_{aluno} fica 'pendente' até o aluno confirmar; qualquer um dos dois encerra.
+    //  - o responsável lê só o boletim, nunca as respostas nem a conta.
+    function emailConferido() { return request.auth.token.email_verified == true; }
+    match /convites/{codigo} {
+      function conviteOk() {
+        let c = request.resource.data;
+        return codigo.matches('[A-Z2-9]{12}') && c.de == request.auth.uid && c.criadoEm == request.time
+          && c.nome is string && c.nome.size() >= 1 && c.nome.size() <= 80
+          && ((c.papel == 'aluno' && c.keys().hasOnly(['de', 'papel', 'nome', 'criadoEm']))
+            || (c.papel == 'responsavel' && c.keys().hasOnly(['de', 'papel', 'nome', 'criadoEm', 'email', 'declarou'])
+                && c.declarou == true && emailConferido() && c.email == request.auth.token.email));
+      }
+      allow get: if logado() && (resource == null || resource.data.de == request.auth.uid
+        || request.time < resource.data.criadoEm + duration.value(48, 'h'));
+      allow create: if logado() && conviteOk();
+      allow delete: if logado() && (resource.data.de == request.auth.uid
+        || getAfter(/databases/$(db)/documents/vinculos/$(resource.data.papel == 'aluno' ? request.auth.uid + '_' + resource.data.de : resource.data.de + '_' + request.auth.uid)).data.convite == codigo);
+    }
+    match /vinculos/{id} {
+      function novo() {
+        let v = request.resource.data;
+        let onde = /databases/$(db)/documents/convites/$(v.convite);
+        let c = get(onde).data;
+        return v.keys().hasOnly(['responsavel', 'aluno', 'nomeResponsavel', 'emailResponsavel', 'nomeAluno', 'status', 'convite', 'criadoEm'])
+          && id == v.responsavel + '_' + v.aluno && v.responsavel != v.aluno
+          && v.criadoEm == request.time && request.time < c.criadoEm + duration.value(48, 'h')
+          && !existsAfter(onde)
+          && v.nomeResponsavel is string && v.nomeResponsavel.size() <= 80 && v.nomeAluno is string && v.nomeAluno.size() <= 80
+          && ((c.papel == 'responsavel' && v.aluno == request.auth.uid && v.responsavel == c.de && v.status == 'ativo'
+                && v.nomeResponsavel == c.nome && v.emailResponsavel == c.email)
+            || (c.papel == 'aluno' && v.responsavel == request.auth.uid && v.aluno == c.de && v.status == 'pendente'
+                && v.nomeAluno == c.nome && emailConferido() && v.emailResponsavel == request.auth.token.email));
+      }
+      function meu() { return logado() && (resource.data.responsavel == request.auth.uid || resource.data.aluno == request.auth.uid); }
+      allow read: if meu();
+      allow create: if logado() && novo();
+      allow update: if logado() && resource.data.aluno == request.auth.uid && resource.data.status == 'pendente'
+        && request.resource.data.status == 'ativo' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if meu();
+    }
+    match /usuarios/{uid}/boletim/{curso} {
+      function boletimOk() {
+        let b = request.resource.data;
+        return b.keys().hasOnly(['titulo', 'modulos', 'dias', 'atualizadoEm']) && b.atualizadoEm == request.time
+          && b.titulo is string && b.titulo.size() <= 120
+          && b.modulos is list && b.modulos.size() <= 60 && b.dias is map && b.dias.size() <= 31;
+      }
+      function acompanha() {
+        let v = /databases/$(db)/documents/vinculos/$(request.auth.uid + '_' + uid);
+        return exists(v) && get(v).data.status == 'ativo';
+      }
+      allow read: if logado() && (request.auth.uid == uid || acompanha());
+      allow create, update: if logado() && request.auth.uid == uid && boletimOk() && exists(/databases/$(db)/documents/cursos/$(curso));
+      allow delete: if logado() && request.auth.uid == uid;
+    }
+
     match /acessos/{uid} {
       allow get: if logado() && request.auth.uid == uid;
       allow read, write: if admin();
