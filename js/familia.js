@@ -49,7 +49,19 @@ const tempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${
 const barra = (parte, t) => `<div class="barra-prog" role="img" aria-label="${esc(t)}"><i style="width:${Math.round(parte * 100)}%"></i></div>`;
 const parte = b => b.modulos.length ? b.modulos.reduce((s, m) => s + (m.concluido ? 1 : m.total ? m.feitas / m.total : 0), 0) / b.modulos.length : 0;
 const zerados = b => `${b.modulos.filter(m => m.concluido).length} de ${b.modulos.length} módulos zerados`;
-const boletins = v => lista(fb.collection(db, 'usuarios', v.aluno, 'boletim'));
+// O boletim é escrito pelo navegador do aluno. Aqui cada campo vira texto curto, número com limite ou sim/não antes de ir para a tela.
+const objeto = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+const inteiro = (x, max) => typeof x === 'number' && x > 0 ? Math.min(max, Math.round(x)) : 0;
+const texto = (x, max) => typeof x === 'string' ? x.slice(0, max) : '';
+export function arrumarBoletim(b) {
+  const modulos = (Array.isArray(b.modulos) ? b.modulos : []).slice(0, 60).map(objeto).map(m => {
+    const total = inteiro(m.total, 9999);
+    return { titulo: texto(m.titulo, 200), total, feitas: Math.min(total, inteiro(m.feitas, 9999)), estrelas: inteiro(m.estrelas, 9999), concluido: m.concluido === true, nota: typeof m.nota === 'number' ? inteiro(m.nota, 100) : null };
+  });
+  const dias = Object.fromEntries(Object.entries(objeto(b.dias)).filter(([k]) => /^\d{4}-\d{2}-\d{2}$/.test(k)).map(([k, v]) => [k, inteiro(v, 1440)]));
+  return { id: b.id, titulo: texto(b.titulo, 120), modulos, dias };
+}
+const boletins = async v => (await lista(fb.collection(db, 'usuarios', v.aluno, 'boletim'))).map(arrumarBoletim);
 
 export async function telaFamilia(u, fam, parteUrl, codigo, recarrega) {
   if (parteUrl === 'convite') return telaConvite(u, limpa(codigo), recarrega);
@@ -60,7 +72,7 @@ export async function telaFamilia(u, fam, parteUrl, codigo, recarrega) {
     if (v.status !== 'ativo') return `<article class="caixa"><h3>${esc(v.nomeAluno)}</h3><p>Falta ${esc(v.nomeAluno)} confirmar em Família, na própria conta.</p><button class="txt" data-fim="${esc(v.id)}" data-nome="${esc(v.nomeAluno)}" data-eu="resp">Desistir</button></article>`;
     if (soPlano(v)) return `<article class="caixa"><h3>${esc(v.nomeAluno)}</h3><p>Divide o plano com você. O desempenho não aparece.</p><button class="txt" style="justify-self:start" data-fim="${esc(v.id)}" data-nome="${esc(v.nomeAluno)}" data-eu="plano">Desligar as contas</button></article>`;
     const dias = juntaDias(bs), min = semana(dias).reduce((s, d) => s + d[1], 0);
-    return `<article class="caixa"><h3>${esc(v.nomeAluno)}</h3>${bs.length ? `<p>${min ? `${tempo(min)} nos últimos 7 dias.` : NADA + '.'} ${ultimo(dias)}</p>${bs.map(b => `<div><b>${esc(b.titulo)}</b>${barra(parte(b), zerados(b))}<span class="fino">${zerados(b)}</span></div>`).join('')}` : '<p>Ainda não há atividade. O resumo aparece quando o aluno abrir a Zerei.</p>'}<a class="btn peq" style="justify-self:start" href="#familia/ver/${esc(v.aluno)}">Ver o desempenho</a></article>`;
+    return `<article class="caixa"><h3>${esc(v.nomeAluno)}</h3>${bs.length ? `<p>${min ? `${tempo(min)} nos últimos 7 dias.` : NADA + '.'} ${esc(ultimo(dias))}</p>${bs.map(b => `<div><b>${esc(b.titulo)}</b>${barra(parte(b), zerados(b))}<span class="fino">${esc(zerados(b))}</span></div>`).join('')}` : '<p>Ainda não há atividade. O resumo aparece quando o aluno abrir a Zerei.</p>'}<a class="btn peq" style="justify-self:start" href="#familia/ver/${esc(v.aluno)}">Ver o desempenho</a></article>`;
   };
   const html = `<div class="painel"><h1>Família</h1>
     ${pend.map(v => `<article class="caixa"><h2>${esc(v.nomeResponsavel)} quer acompanhar seus estudos</h2><p>E-mail: <b>${esc(v.emailResponsavel)}</b>. Confirme só se for seu pai, sua mãe ou quem é responsável por você.</p>${VE}<div class="linha"><button class="btn" data-sim="${esc(v.id)}">Confirmar</button><button class="btn claro" data-fim="${esc(v.id)}" data-nome="${esc(v.nomeResponsavel)}" data-eu="aluno">Não é meu responsável</button></div></article>`).join('')}
@@ -149,9 +161,9 @@ async function telaConvite(u, codigo, recarrega) {
 
 async function telaAluno(v, recarrega) {
   const bs = await boletins(v), dias = semana(juntaDias(bs)), topo = Math.max(10, ...dias.map(d => d[1])), soma = dias.reduce((s, d) => s + d[1], 0);
-  const linha = (m, i) => `<li><span class="num ${m.concluido ? 'ok' : m.feitas ? '' : 'nao'}" aria-hidden="true">${i + 1}</span><div class="cresce"><strong>${esc(m.titulo)}</strong>${m.total ? barra(m.feitas / m.total, `${m.feitas} de ${m.total}`) : ''}<span class="fino">${m.total ? `${m.feitas} de ${m.total} missões, ${m.estrelas} estrelas` : 'Ainda não começou'}</span></div>${m.nota != null ? `<span class="selo sim">Nota ${m.nota}</span>` : m.concluido ? '<span class="selo sim">Zerado</span>' : ''}</li>`;
-  return { html: `<div class="painel"><a href="#familia">Voltar para Família</a><h1>${esc(v.nomeAluno)}</h1>${bs.length ? `<div class="caixa"><h2>${soma ? `${tempo(soma)} nos últimos 7 dias` : NADA}</h2><div class="dias">${dias.map(([n, m]) => `<div><span>${m || ''}</span><i style="height:${Math.round(m / topo * 90)}px"></i><b>${n}</b></div>`).join('')}</div><p class="fino">Minutos com o curso aberto e em uso, contados desde que as contas foram ligadas.</p></div>
-    ${bs.map(b => `<section class="pilha"><h2>${esc(b.titulo)}</h2><p>${zerados(b)}. ${ultimo(b.dias || {})}</p><div class="caixa"><ol class="lista">${b.modulos.map(linha).join('')}</ol></div></section>`).join('')}` : '<div class="vazio"><h2>Ainda não há atividade</h2><p>O resumo aparece quando o aluno abrir a Zerei.</p></div>'}
+  const linha = (m, i) => `<li><span class="num ${m.concluido ? 'ok' : m.feitas ? '' : 'nao'}" aria-hidden="true">${i + 1}</span><div class="cresce"><strong>${esc(m.titulo)}</strong>${m.total ? barra(m.feitas / m.total, `${m.feitas} de ${m.total}`) : ''}<span class="fino">${m.total ? esc(`${m.feitas} de ${m.total} missões, ${m.estrelas} estrelas`) : 'Ainda não começou'}</span></div>${m.nota != null ? `<span class="selo sim">Nota ${esc(m.nota)}</span>` : m.concluido ? '<span class="selo sim">Zerado</span>' : ''}</li>`;
+  return { html: `<div class="painel"><a href="#familia">Voltar para Família</a><h1>${esc(v.nomeAluno)}</h1>${bs.length ? `<div class="caixa"><h2>${soma ? `${tempo(soma)} nos últimos 7 dias` : NADA}</h2><div class="dias">${dias.map(([n, m]) => `<div><span>${esc(m || '')}</span><i style="height:${Math.round(m / topo * 90)}px"></i><b>${esc(n)}</b></div>`).join('')}</div><p class="fino">Minutos com o curso aberto e em uso, contados desde que as contas foram ligadas.</p></div>
+    ${bs.map(b => `<section class="pilha"><h2>${esc(b.titulo)}</h2><p>${esc(`${zerados(b)}. ${ultimo(b.dias)}`)}</p><div class="caixa"><ol class="lista">${b.modulos.map(linha).join('')}</ol></div></section>`).join('')}` : '<div class="vazio"><h2>Ainda não há atividade</h2><p>O resumo aparece quando o aluno abrir a Zerei.</p></div>'}
     <button class="txt" style="justify-self:start" data-fim="${esc(v.id)}" data-nome="${esc(v.nomeAluno)}" data-eu="resp">Deixar de acompanhar</button></div>`,
   liga: () => ligarFim(null, { resps: [] }, recarrega) };
 }

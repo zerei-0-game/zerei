@@ -158,6 +158,9 @@ test('supervisão: convite, confirmação do aluno, boletim e fim', async () => 
   const cp = x => ({ de: 'pai', papel: 'responsavel', nome: 'Paulo', email: 'pai@teste.com', declarou: true, criadoEm: agora(), ...x });
   const bol = { titulo: 'Excel', modulos: [{ id: 'm1', feitas: 1 }], dias: { '2026-12-28': 5 }, atualizadoEm: serverTimestamp() }, B = 'usuarios/ana/boletim/excel';
   await assertSucceeds(setDoc(doc(ana, B), bol));
+  await assertSucceeds(setDoc(doc(ana, B), { ...bol, dias: {} }));
+  await assertSucceeds(setDoc(doc(ana, B), { ...bol, dias: { '2026-12-27': 5, '2026-12-28': 7 } }));
+  await assertFails(setDoc(doc(ana, B), { ...bol, dias: { '<b>x</b>': 5 } }));
   await assertFails(setDoc(doc(ana, B), { ...bol, dados: 'x' }));
   await assertFails(setDoc(doc(beto, B), bol));
   await assertFails(getDoc(doc(pai, B)));

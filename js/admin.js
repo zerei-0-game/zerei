@@ -1,4 +1,4 @@
-import { $, $$, esc, reais, data, fb, db, ler, lista, usuario, ehAdmin, aviso, acao, perguntar, capa, preco, temPreco } from './base.js';
+import { $, $$, esc, reais, data, fb, db, ler, lista, aviso, acao, perguntar, capa, preco, temPreco } from './base.js';
 import { CORES, DESENHOS } from './pixel.js';
 import { opcoesDoJogo } from './ajustes.js';
 import { limparTag, centavos, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir } from './pagamento.js';
@@ -388,16 +388,12 @@ async function site() {
 }
 
 /* ---------- entrada ---------- */
-const u = await usuario;
-if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('admin.html' + location.search));
-else if (!await ehAdmin(u).catch(() => false)) tela.innerHTML = `<div class="painel"><h1>Só para admin</h1><p>A conta ${esc(u.email)} não é administradora da Zerei.</p><p><a href="membros.html">Ir para minha área</a></p></div>`;
-else {
-  addEventListener('hashchange', rota);
-  const v = voltaDoPagamento();
-  if (v) {
-    history.replaceState(null, '', location.pathname + '#site');
-    const r = await conferir(limparTag((await ler('config', 'site'))?.infinitetag), v).catch(e => { console.error(e); return {}; });
-    await perguntar(r.pago ? 'O teste funcionou!' : 'O teste não foi confirmado', r.pago ? `A InfinitePay confirmou ${reais(r.valor / 100)} ${r.meio}. A compra no site segue o mesmo caminho.` : 'Veja se o valor aparece em Suas vendas, na InfinitePay, e tente de novo.', 'Entendi');
-  }
-  rota();
+// js/pagina.js só carrega este arquivo depois de conferir que a conta é admin.
+addEventListener('hashchange', rota);
+const v = voltaDoPagamento();
+if (v) {
+  history.replaceState(null, '', location.pathname + '#site');
+  const r = await conferir(limparTag((await ler('config', 'site'))?.infinitetag), v).catch(e => { console.error(e); return {}; });
+  await perguntar(r.pago ? 'O teste funcionou!' : 'O teste não foi confirmado', r.pago ? `A InfinitePay confirmou ${reais(r.valor / 100)} ${r.meio}. A compra no site segue o mesmo caminho.` : 'Veja se o valor aparece em Suas vendas, na InfinitePay, e tente de novo.', 'Entendi');
 }
+rota();

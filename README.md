@@ -8,7 +8,7 @@ Site da Zerei: vitrine, área de membros e admin. É um site estático (GitHub P
 | `entrar.html` | Login com Google ou e-mail e senha |
 | `membros.html` | Meus cursos, vitrine, assinatura, conta e o jogo |
 | `certificado.html` | Certificado para imprimir e conferir pelo código |
-| `admin.html` | Cursos, alunos, pedidos, textos do site e planos |
+| `admin.html` | Só abre para admin (`js/pagina.js` confere). Cursos, alunos, pedidos, textos do site e planos |
 
 ## Como os dados funcionam
 

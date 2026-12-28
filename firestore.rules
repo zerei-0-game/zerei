@@ -177,7 +177,8 @@ service cloud.firestore {
         let b = request.resource.data;
         return b.keys().hasOnly(['titulo', 'modulos', 'dias', 'atualizadoEm']) && b.atualizadoEm == request.time
           && b.titulo is string && b.titulo.size() <= 120
-          && b.modulos is list && b.modulos.size() <= 60 && b.dias is map && b.dias.size() <= 31;
+          && b.modulos is list && b.modulos.size() <= 60 && b.dias is map && b.dias.size() <= 31
+          && b.dias.keys().join('').matches('([0-9]{4}-[0-9]{2}-[0-9]{2})*');
       }
       function acompanha() {
         let v = /databases/$(db)/documents/vinculos/$(request.auth.uid + '_' + uid);

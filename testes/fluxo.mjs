@@ -40,8 +40,10 @@ try {
   // Admin
   const adm = await pessoa();
   await criar(adm, 'Chefe Teste', 'chefe@teste.com');
-  await adm.goto(B + 'admin.html');
-  await adm.waitForSelector('text=Só para admin');
+  // Sem conta, ou com conta comum, o endereço do painel é uma página que não existe
+  const fora = await pessoa(), pediu = []; fora.on('request', r => pediu.push(r.url()));
+  for (const p of [fora, adm]) { await p.goto(B + 'admin.html'); await p.waitForSelector('text=Página não encontrada'); assert.equal(await p.locator('#abas').count(), 0); assert.equal(await p.title(), 'Página não encontrada'); assert.ok(!/admin|painel da|pedidos|alunos/i.test(await p.evaluate(() => document.title + document.body.innerText))); }
+  assert.ok(!pediu.some(x => x.endsWith('js/admin.js'))); await foto(fora, 'nao-encontrada'); await fora.close();
   const uid = await adm.evaluate(async () => (await import('./js/base.js')).auth.currentUser.uid);
   await dono('admins/' + uid, {});
   await adm.reload();
@@ -168,6 +170,15 @@ try {
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado/' + await al.evaluate(async () => (await (await import('./js/base.js')).ler('cursos', 'excel-do-zero-ao-avancado')).modulos[1].id));
   await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")'); await voltar(); await al.waitForSelector('.lista');
   await pai.reload(); await pai.waitForSelector('text=3 de 3 módulos zerados'); await foto(pai, 'familia-pai'); await pai.click('text=Ver o desempenho'); await pai.waitForSelector('text=Nota 92'); await foto(pai, 'desempenho');
+  // Resumo com texto no lugar de números: aparece limpo e nada roda na conta do responsável
+  const X = '<img src=x onerror="window.invadiu=1">', S = stringValue => ({ stringValue }), alu = await al.evaluate(async () => (await import('./js/base.js')).auth.currentUser.uid), hoje = await pai.evaluate(() => new Date().toLocaleDateString('sv'));
+  const mal = (modulos, dias) => dono(`usuarios/${alu}/boletim/estranho`, { titulo: S('Curso ' + X), modulos, dias, atualizadoEm: { timestampValue: new Date().toISOString() } });
+  const um = { mapValue: { fields: Object.fromEntries(['titulo', 'nota', 'feitas', 'total', 'estrelas', 'concluido'].map(k => [k, S(X)])) } }, dois = { mapValue: { fields: { ...um.mapValue.fields, total: { integerValue: 5 } } } };
+  for (const [m, d] of [[{ arrayValue: { values: [um, dois, S(X)] } }, { mapValue: { fields: { [X]: { integerValue: 3 }, ['9' + X]: S(X), [hoje]: S(X) } } }], [S(X), S(X)]]) {
+    await mal(m, d);
+    for (const h of ['#familia', '#familia/ver/' + alu]) { await pai.goto(B + 'membros.html' + h); await pai.reload(); await pai.waitForSelector('text=Curso <img'); await pai.waitForTimeout(400); assert.equal(await pai.locator('#tela img[src=x]').count(), 0); assert.equal(await pai.evaluate(() => window.invadiu), undefined); }
+  }
+  await fetch(FS + `usuarios/${alu}/boletim/estranho`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
   await pai.setViewportSize({ width: 390, height: 850 }); await foto(pai, 'desempenho-celular'); await semRolagem(pai, 'desempenho');
   await al.goto(B + 'membros.html#familia'); await al.click('[data-fim]'); await al.click('dialog [value=sim]'); await toast(al, 'acompanhamento parou');
   await pai.goto(B + 'membros.html#familia'); await pai.waitForSelector('text=Acompanhe os estudos em família'); assert.equal(await pai.locator('text=Ver o desempenho').count(), 0);
