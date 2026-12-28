@@ -198,6 +198,25 @@ try {
   await al.goto(B + 'membros.html#assinatura'); await al.reload(); await al.click('li:has-text("Excel") [data-devolve]'); await al.click('dialog [value=sim]'); await toast(al, 'reembolso registrado');
   await adm.reload(); await adm.click('li:has-text("ana@") [data-sim]:has-text("Já devolvi")'); await adm.click('dialog [value=sim]'); await toast(adm, 'Acesso encerrado');
   assert.deepEqual(await al.evaluate(async () => { const b = await import('./js/base.js'); return Object.keys((await b.ler('acessos', b.auth.currentUser.uid)).cursos); }), []);
+  // Checkout da InfinitePay, com respostas simuladas: o aluno paga menos do que o preço, e o admin é avisado; depois paga certo
+  await adm.goto(B + 'admin.html#site'); await adm.fill('[name=infinitetag]', '$zerei-teste'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado');
+  let pedido, pago = 100;
+  for (const p of [rui, adm]) {
+    await p.route('https://api.checkout.infinitepay.io/**', async r => {
+      const c = r.request().postDataJSON(); assert.equal(c.handle, 'zerei-teste'); assert.ok(!('options' in c));
+      if (r.request().url().endsWith('/links')) { pedido = c; return r.fulfill({ json: { url: 'https://checkout.infinitepay.io/x' } }); }
+      const ok = c.order_nsu === pedido.order_nsu && c.slug === 'fat1' && c.transaction_nsu === 'tr-1';
+      return r.fulfill({ json: ok ? { success: true, paid: true, amount: pago, paid_amount: pago, installments: 1, capture_method: 'pix' } : { success: false } });
+    });
+    await p.route('https://checkout.infinitepay.io/x', r => r.fulfill({ contentType: 'text/html', body: `<a href="${pedido.redirect_url}?order_nsu=${pedido.order_nsu}&slug=fat1&transaction_nsu=tr-1&capture_method=pix">Continuar</a>` }));
+  }
+  await rui.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await rui.reload(); await rui.click('#pede'); await rui.waitForSelector('dialog:has-text("InfinitePay")'); await foto(rui, 'pagar'); await rui.click('dialog [value=sim]');
+  await rui.click('text=Continuar'); await rui.waitForSelector('text=Pagamento recebido'); await foto(rui, 'pago'); await semRolagem(rui, 'pago');
+  assert.equal(pedido.items[0].price, 119750); assert.equal(new URL(rui.url()).search, '');
+  await adm.goto(B + 'admin.html#pedidos'); await adm.reload(); await adm.waitForSelector('text=Pagou R$ 1,00, e o preço é R$ 1.197,50'); await foto(adm, 'admin-pago-errado');
+  await adm.click('li:has-text("rui@") [data-sim]'); await adm.waitForSelector('dialog:has-text("Liberar sem confirmação")'); await adm.click('dialog [value=nao]');
+  pago = 119750; await adm.reload(); await adm.waitForSelector('text=Pagamento confirmado: R$ 1.197,50 no Pix'); await foto(adm, 'admin-pago'); await adm.click('li:has-text("rui@") [data-sim]'); await toast(adm, 'Acesso liberado');
+  await adm.goto(B + 'admin.html#site'); pago = 100; await adm.click('#testaPag'); await adm.click('dialog [value=sim]'); await adm.click('text=Continuar'); await adm.waitForSelector('text=O teste funcionou'); await adm.click('dialog [value=sim]'); await foto(adm, 'admin-site-pag');
   // O admin abre tudo só quando pede
   await adm.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await adm.waitForSelector('#rev'); assert.equal(await adm.locator('.lista .btn').count(), 2); await adm.check('#rev'); await adm.waitForFunction(() => document.querySelectorAll('.lista .btn').length === 3);
   for (const h of ['cursos', 'alunos', 'pedidos', 'site', 'curso/excel-do-zero-ao-avancado']) { await adm.setViewportSize({ width: 390, height: 850 }); await adm.goto(B + 'admin.html#' + h); await adm.waitForTimeout(500); await semRolagem(adm, 'admin ' + h); }

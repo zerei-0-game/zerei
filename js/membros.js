@@ -4,11 +4,12 @@ import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO, reembolsaveis, lerVagas,
 import { cena } from './pixel.js';
 import { usaCaminho, caminho } from './caminho.js';
 import { lerVinculos, supervisionado, gravarBoletim, cronometro, telaFamilia } from './familia.js';
+import { limparTag, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir } from './pagamento.js';
 import { GERAIS, completar, lerAjustes, salvarAjustes, aplicarTema, desenhar, janela, perguntarIdade } from './ajustes.js';
 
 const tela = $('#tela');
 const u = await usuario;
-if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('membros.html' + location.hash));
+if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('membros.html' + location.search + location.hash));
 else iniciar().catch(e => { console.error(e); tela.innerHTML = '<div class="painel"><h1>Não deu para abrir</h1><p>Confira sua internet e atualize a página.</p></div>'; });
 
 let acesso, admin, planos, site, fam = { filhos: [], resps: [] }, vagas = { dou: [], tenho: [] };
@@ -32,6 +33,7 @@ async function iniciar() {
   await carregarVagas().catch(console.error);
   aplicarTema(cfg.geral, cfg.semIdade);
   if (cfg.semIdade) await perguntarIdade(u, cfg);
+  await receberPagamento().catch(e => { console.error(e); recado = 'Não deu para conferir o pagamento agora. Atualize a página em alguns minutos.'; });
   addEventListener('hashchange', rota);
   rota();
   if (supervisionado(fam)) atualizarBoletins().catch(console.error);
@@ -127,14 +129,14 @@ async function curso(id) {
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>${p && mods.length ? barra(r.parte, r.dito) + `<span>${r.dito}</span>` : ''}
     <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b class="valor-g">${esc(preco(c))}</b>`}${!livre && breve ? `<span class="selo">${VENDAS}</span>` : ''}${botao}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
-    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && parcelas(c, site) ? `<p>No cartão, ${parcelas(c, site)}</p>` : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
+    ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && parcelas(c, site) ? `<p>No cartão, ${parcelas(c, site).replace('ou ', 'em ')}</p>` : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
     <div style="box-shadow:var(--moldura);margin:4px">${capa(c)}</div></div>
     ${mods.length ? `<div class="pilha"><div class="linha entre"><h2>Módulos</h2><div class="modos" role="group" aria-label="Como ver os módulos"><button data-modo="caminho" aria-pressed="${trilha}">Caminho</button><button data-modo="lista" aria-pressed="${!trilha}">Lista</button></div></div>${livre && mods.some(m => m.teste) ? '<p>Cada módulo abre quando você zera o anterior. Já sabe o assunto? Acerte 80% do teste e pule para ele.</p>' : ''}${admin ? `<label class="marca-ok"><input type="checkbox" id="rev" ${rev ? 'checked' : ''}>Abrir todos os módulos para revisar (só o admin vê)</label>` : ''}${trilha ? caminho(c, p, livre, rev) : `<div class="caixa"><ol class="lista">${mods.map(linha).join('')}</ol></div>`}</div>` : ''}${cert}</div>`;
   return { html, liga: () => {
     $$('[data-modo]').forEach(b => b.onclick = () => acao(b, async () => { await salvarAjustes(u, 'geral', GERAIS, { ...cfg.geral, modulos: b.dataset.modo }, cfg.semIdade); const y = scrollY; await rota(); scrollTo(0, y); }));
     if ($('#rev')) $('#rev').onchange = e => { sessionStorage.setItem('zerei:revisar', e.target.checked ? '1' : '0'); rota(); };
     $$('[data-fechado]').forEach(b => b.onclick = () => aviso(b.dataset.fechado));
-    if ($('#pede')) $('#pede').onclick = e => acao(e.currentTarget, () => breve ? avisar(c) : comprar('curso', c.id, c.titulo, c.linkPagamento));
+    if ($('#pede')) $('#pede').onclick = e => acao(e.currentTarget, () => breve ? avisar(c) : comprar('curso', c.id, c.titulo, c.linkPagamento, c.preco));
     if ($('#cert')) $('#cert').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
       const nome = $('#cnome').value.trim().replace(/\s+/g, ' ');
       if (!await perguntar('Emitir com este nome?', nome, 'Emitir')) return;
@@ -147,9 +149,32 @@ async function avisar(c) {
   aviso(await pedir(u, 'aviso', c.id) ? 'Anotado! Você está na lista deste curso.' : 'Você já está na lista deste curso.');
 }
 
-// Enquanto não há pagamento automático: registra o pedido, abre o link de pagamento e o admin libera.
-async function comprar(tipo, item, nome, link) {
-  const url = linkSeguro(link);
+// Volta da InfinitePay: guarda os dados do pagamento no pedido, para o admin conferir e liberar.
+let recado = '';
+async function receberPagamento() {
+  const v = voltaDoPagamento();
+  if (!v) return;
+  const novos = (await meusPedidos()).filter(p => p.status === 'novo' && ['curso', 'plano'].includes(p.tipo));
+  let meu;
+  for (const p of novos) if (await codigoDoPedido(p) === v.codigo) meu = p;
+  if (meu) {
+    await fb.updateDoc(fb.doc(db, 'pedidos', meu.id), { pagamento: { slug: v.slug, transacao: v.transacao } });
+    recado = (await conferir(limparTag(site.infinitetag), v)).pago ? 'Pagamento recebido! A Zerei confere e libera o seu acesso.' : 'O pagamento ainda não foi confirmado. Se você já pagou, a Zerei confere e libera o seu acesso.';
+  }
+  history.replaceState(null, '', location.pathname + '#assinatura');
+}
+
+// Registra o pedido, leva para o pagamento e o admin libera. Um link próprio do curso ou do plano vale mais que o checkout.
+async function comprar(tipo, item, nome, link, valor) {
+  const url = linkSeguro(link), tag = limparTag(site.infinitetag);
+  if (!url && tag && site.vendas) {
+    if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} O acesso é liberado depois da conferência.`, 'Ir para o pagamento')) return;
+    await pedir(u, tipo, item);
+    const p = await ler('pedidos', `${u.uid}_${tipo}_${item}`);
+    try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros.html'); }
+    catch (e) { console.error(e); aviso('A página de pagamento não abriu. Tente de novo em alguns minutos.', true); }
+    return;
+  }
   if (!await perguntar(nome, REEMBOLSO + ' ' + (url
     ? `Você vai para a página de pagamento. Use o mesmo e-mail da sua conta (${u.email}). A liberação acontece depois que o pagamento for conferido.`
     : `Vamos registrar seu pedido, e a Zerei responde no e-mail ${u.email} com o pagamento.`), url ? 'Ir para o pagamento' : 'Fazer o pedido')) return;
@@ -188,7 +213,8 @@ async function assinatura() {
   const quadro = assinante() && a.vagas > 0 ? quadroVagas(u, a, vagas, fam, vit, async () => { await carregarVagas(); await rota(); }) : null;
   const devolver = reembolsaveis(acesso), pediu = x => peds.some(p => p.tipo === 'reembolso' && p.item === x.item && p.status === 'novo'), oque = x => x.plano ? nomePlano(x.item) : vit.find(c => c.id === x.item)?.titulo || x.item;
   const reembolso = devolver.length ? `<section class="pilha"><h2>Reembolso</h2><p>Você pode pedir o dinheiro de volta em até 7 dias depois da liberação. Quando a devolução é feita, o acesso é encerrado.</p><div class="caixa"><ul class="lista">${devolver.map(x => `<li><div class="cresce"><strong>${esc(oque(x))}</strong><span>Prazo: até ${new Date(x.fim).toLocaleDateString('pt-BR')}</span></div>${pediu(x) ? '<span class="selo breve">Pedido em análise</span>' : `<button class="btn peq claro" data-devolve="${esc(x.item)}">Pedir reembolso</button>`}</li>`).join('')}</ul></div></section>` : '';
-  let html = '<div class="painel"><h1>Assinatura</h1>';
+  let html = '<div class="painel"><h1>Assinatura</h1>' + (recado ? `<div class="vazio" role="status"><h2>${esc(recado)}</h2></div>` : '');
+  recado = '';
   if (assinante()) html += `<div class="vazio"><h2>${esc(nomePlano(a.plano))}</h2><p>${cancelando
     ? `Cancelamento pedido. Seu acesso continua até ${data(a.ate)}.` : `Ativa até ${data(a.ate)}.`}</p>${cancelando ? '' : '<button class="btn claro" id="cancela">Cancelar assinatura</button>'}</div>${devolver.some(x => x.plano) ? reembolso : ''}${quadro ? quadro.html : ''}`;
   else {
@@ -211,7 +237,7 @@ async function assinatura() {
       aviso('Pedido de reembolso registrado.');
       rota();
     }));
-    $$('[data-plano]').forEach(b => b.onclick = () => acao(b, async () => { const k = b.dataset.plano; await comprar('plano', k, nomePlano(k), planos.itens[k].linkPagamento); }));
+    $$('[data-plano]').forEach(b => b.onclick = () => acao(b, async () => { const k = b.dataset.plano; await comprar('plano', k, nomePlano(k), planos.itens[k].linkPagamento, planos.itens[k].preco); }));
     if ($('#cancela')) $('#cancela').onclick = e => acao(e.currentTarget, async () => {
       if (!await perguntar('Cancelar assinatura?', `Você continua com acesso até ${data(a.ate)}.`, 'Cancelar assinatura')) return;
       await pedir(u, 'cancelar', a.plano);

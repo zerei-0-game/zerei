@@ -2,7 +2,7 @@ import { $, fb, auth, usuario, aviso, acao } from './base.js';
 
 const q = new URLSearchParams(location.search);
 // Só volta para páginas do próprio site.
-const destino = /^(membros|admin)\.html(#[\w\/-]*)?$/.test(q.get('depois') || '') ? q.get('depois') : 'membros.html';
+const destino = /^(membros|admin)\.html(\?[\w%&=.:\/~+-]*)?(#[\w\/-]*)?$/.test(q.get('depois') || '') ? q.get('depois') : 'membros.html';
 const ir = () => location.replace(destino);
 let novo = q.has('novo');
 

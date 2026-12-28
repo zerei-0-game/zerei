@@ -256,6 +256,13 @@ service cloud.firestore {
       allow create: if logado() && pedidoOk();
       allow update: if logado() && resource.data.uid == request.auth.uid
         && resource.data.status != 'novo' && pedidoOk();
+      // Na volta do pagamento, o comprador só anota os códigos que o admin vai conferir na InfinitePay.
+      allow update: if logado() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'novo' && resource.data.tipo in ['curso', 'plano']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pagamento'])
+        && request.resource.data.pagamento.keys().hasOnly(['slug', 'transacao'])
+        && request.resource.data.pagamento.slug is string && request.resource.data.pagamento.slug.size() <= 100
+        && request.resource.data.pagamento.transacao is string && request.resource.data.pagamento.transacao.size() <= 100;
       allow read, write: if admin();
     }
   }

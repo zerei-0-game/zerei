@@ -76,6 +76,12 @@ test('pedidos: só em nome próprio, um por item, e só o admin resolve', async 
   await assertSucceeds(setDoc(doc(f, 'pedidos/ana_curso_excel'), ped()));
   await assertFails(setDoc(doc(f, 'pedidos/ana_curso_excel'), ped()));
   await assertFails(updateDoc(doc(f, 'pedidos/ana_curso_excel'), { status: 'feito' }));
+  const pag = x => updateDoc(doc(f, 'pedidos/ana_curso_excel'), x);
+  await assertSucceeds(pag({ pagamento: { slug: 'abc', transacao: 'def' } }));
+  await assertFails(pag({ pagamento: { slug: 'abc', transacao: 'def', pago: true } }));
+  await assertFails(pag({ pagamento: { slug: 'x'.repeat(101), transacao: 'def' } }));
+  await assertFails(pag({ pagamento: { slug: 'abc', transacao: 'def' }, status: 'feito' }));
+  await assertFails(updateDoc(doc(como('beto'), 'pedidos/ana_curso_excel'), { pagamento: { slug: 'abc', transacao: 'def' } }));
   await assertFails(setDoc(doc(f, 'pedidos/ana_curso_nada'), ped({ item: 'nada' })));
   await assertFails(setDoc(doc(f, 'pedidos/beto_curso_excel'), ped({ uid: 'beto' })));
   await assertFails(setDoc(doc(f, 'pedidos/qualquer'), ped()));

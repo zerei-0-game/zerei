@@ -1,6 +1,7 @@
 import { $, $$, esc, reais, data, fb, db, ler, lista, usuario, ehAdmin, aviso, acao, perguntar, capa, preco, temPreco } from './base.js';
 import { CORES, DESENHOS } from './pixel.js';
 import { opcoesDoJogo } from './ajustes.js';
+import { limparTag, centavos, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir } from './pagamento.js';
 
 const tela = $('#tela');
 const PERIODO = { mensal: 'Por mês', anual: 'Por ano' };
@@ -300,15 +301,27 @@ function somar(plano, ate) {
 }
 
 /* ---------- pedidos ---------- */
+// Pergunta à InfinitePay, daqui do admin, se o pagamento de cada pedido existe e se o valor é o preço de hoje.
+async function situacao(p, preco, tag) {
+  if (!tag || !['curso', 'plano'].includes(p.tipo)) return null;
+  if (!p.pagamento) return { texto: 'O site ainda não recebeu a confirmação do pagamento. Confira em Suas vendas, na InfinitePay.' };
+  try {
+    const r = await conferir(tag, { codigo: await codigoDoPedido(p), ...p.pagamento });
+    if (!r.pago) return { texto: 'A InfinitePay não confirma este pagamento.' };
+    const certo = temPreco(preco) && r.valor >= centavos(preco);
+    return { certo, texto: certo ? `Pagamento confirmado: ${reais(r.valor / 100)} ${r.meio}` : `Pagou ${reais(r.valor / 100)}, e o preço é ${temPreco(preco) ? reais(preco) : 'indefinido'}` };
+  } catch (e) { console.error(e); return { texto: 'Não deu para falar com a InfinitePay agora. Atualize a página.' }; }
+}
 async function pedidos() {
-  const [ps, cs] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos(), lerPlanos()]);
+  const [ps, cs, , cfg] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos(), lerPlanos(), ler('config', 'site')]);
   const nome = p => ['plano', 'cancelar'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || nomePlano(p.item);
   ps.sort((a, b) => b.criadoEm - a.criadoEm);
   const abertos = ps.filter(p => p.status === 'novo' && p.tipo !== 'aviso'), espera = ps.filter(p => p.tipo === 'aviso' && p.status === 'novo'), velhos = ps.filter(p => p.status !== 'novo').slice(0, 50);
+  const sit = Object.fromEntries(await Promise.all(abertos.map(async p => [p.id, await situacao(p, p.tipo === 'plano' ? planos[p.item]?.preco : cs.find(c => c.id === p.item)?.preco, limparTag(cfg?.infinitetag))])));
   const OQUE = { curso: 'quer comprar', plano: 'quer assinar', cancelar: 'quer cancelar', reembolso: 'quer o dinheiro de volta' }, SIM = { curso: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento', reembolso: 'Já devolvi, tirar acesso' };
   const porCurso = Object.entries(espera.reduce((o, p) => ((o[p.item] ||= []).push(p.email), o), {}));
   return { html: `<div class="painel"><h1>Pedidos</h1><p>Confira se o pagamento caiu na sua conta antes de liberar. No reembolso, devolva o dinheiro primeiro, onde a pessoa pagou, e depois confirme aqui. Não recuse um pedido feito dentro dos 7 dias: a lei garante esse prazo em compra pela internet.</p>
-    ${abertos.length ? `<ul class="lista">${abertos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${OQUE[p.tipo]}: ${esc(nome(p))}, em ${data(p.criadoEm)}</span></div><button class="btn peq" data-sim="${esc(p.id)}">${SIM[p.tipo]}</button><button class="btn peq claro" data-nao="${esc(p.id)}">Recusar</button></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada esperando você</h2><p>Compras, assinaturas, cancelamentos e reembolsos aparecem aqui.</p></div>'}
+    ${abertos.length ? `<ul class="lista">${abertos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${OQUE[p.tipo]}: ${esc(nome(p))}, em ${data(p.criadoEm)}</span>${sit[p.id] ? `<br><span class="selo ${sit[p.id].certo ? 'on' : 'breve'}">${esc(sit[p.id].texto)}</span>` : ''}</div><button class="btn peq" data-sim="${esc(p.id)}">${SIM[p.tipo]}</button><button class="btn peq claro" data-nao="${esc(p.id)}">Recusar</button></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada esperando você</h2><p>Compras, assinaturas, cancelamentos e reembolsos aparecem aqui.</p></div>'}
     ${porCurso.length ? `<h2>Lista de espera</h2><ul class="lista">${porCurso.map(([id, es]) => `<li><div class="cresce"><strong>${esc(nome({ item: id }))}</strong><span>${es.length} ${es.length > 1 ? 'pessoas' : 'pessoa'}</span></div><button class="btn peq claro" data-copia="${esc(es.join(', '))}">Copiar e-mails</button></li>`).join('')}</ul>` : ''}
     ${velhos.length ? `<h2>Resolvidos</h2><ul class="lista">${velhos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${esc(nome(p))}, em ${data(p.criadoEm)}</span></div><span class="selo">${p.status === 'feito' ? 'Concluído' : 'Recusado'}</span></li>`).join('')}</ul>` : ''}</div>`,
   liga: () => {
@@ -317,6 +330,7 @@ async function pedidos() {
     $$('[data-sim]').forEach(b => b.onclick = () => acao(b, async () => {
       const p = ps.find(x => x.id === b.dataset.sim);
       if (p.tipo === 'reembolso' && !await perguntar('Já devolveu o dinheiro?', `O acesso de ${p.email} a ${nome(p)} é encerrado agora. O site não devolve o valor sozinho.`, 'Já devolvi')) return;
+      if (sit[p.id] && !sit[p.id].certo && !await perguntar('Liberar sem confirmação?', `${sit[p.id].texto}. Libere só se você viu o dinheiro na sua conta.`.replace('..', '.'), 'Vi o dinheiro, liberar')) return;
       const ref = fb.doc(db, 'acessos', p.uid), a = await ler('acessos', p.uid) || {}, l = fb.writeBatch(db);
       if (p.tipo === 'curso') l.set(ref, { cursos: { [p.item]: { origem: 'compra', desde: fb.Timestamp.now() } } }, { merge: true });
       if (p.tipo === 'plano') {
@@ -350,10 +364,14 @@ async function site() {
     <label>Título<input name="titulo" maxlength="80" value="${esc(s?.titulo)}" placeholder="Aprenda jogando. Zere de verdade."></label><label>Texto<textarea name="subtitulo" maxlength="300" placeholder="Em branco, usa o texto padrão do site.">${esc(s?.subtitulo)}</textarea></label>
     <label>E-mail de contato (fica público no site)<input name="contato" type="email" value="${esc(s?.contato)}"></label>
     <label>Quem assina o certificado (nome ou empresa)<input name="emissor" maxlength="120" value="${esc(s?.emissor)}" placeholder="Zerei"></label>
-    <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><label style="max-width:460px">Curso avulso: até quantas parcelas sem juros (1 = não mostrar)<input name="semJuros" type="number" min="1" max="11" required value="${esc(s?.semJuros ?? 5)}"></label><p class="fino">Só o texto do site. Ele aparece quando as vendas abrirem, e precisa ser igual ao que estiver configurado na empresa de pagamento.</p><div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
+    <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><label style="max-width:460px">Curso avulso: até quantas parcelas sem juros (1 = não mostrar)<input name="semJuros" type="number" min="1" max="11" required value="${esc(s?.semJuros ?? 5)}"></label><p class="fino">Só o texto do site. Ele aparece quando as vendas abrirem, e precisa ser igual ao que estiver configurado na empresa de pagamento.</p><label style="max-width:460px">InfiniteTag que recebe os pagamentos<input name="infinitetag" maxlength="60" pattern="\\$?[A-Za-z0-9._\\-]+" placeholder="$seu-nome" value="${s?.infinitetag ? '$' + esc(s.infinitetag) : ''}"></label><p class="fino">Com ela, os botões de compra abrem o pagamento da InfinitePay com o preço daqui. Um link de pagamento próprio, no curso ou no plano, vale mais. Nunca cole aqui uma chave de API.</p>${s?.infinitetag ? '<div><button class="btn claro peq" type="button" id="testaPag">Testar com R$ 1,00</button></div>' : ''}<div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
     <div class="linha"><button class="btn claro peq" type="button" id="maisPlano">Adicionar plano</button></div>
     <div><button class="btn">Salvar</button></div></form></div>`,
   liga: () => {
+    if ($('#testaPag')) $('#testaPag').onclick = e => acao(e.currentTarget, async () => {
+      if (!await perguntar('Fazer um teste de verdade?', 'Abre a página de pagamento com R$ 1,00. Pague no Pix, toque em Continuar e o site confere. O valor cai na sua própria conta.', 'Abrir o pagamento')) return;
+      location.href = await criarPagamento(limparTag(s.infinitetag), 'teste-' + crypto.randomUUID(), 'Teste da Zerei', 1, 'admin.html');
+    });
     $('#maisPlano').onclick = () => { $('#planosEd').insertAdjacentHTML('beforeend', quadro({ id: 'p' + crypto.randomUUID().slice(0, 8), nome: '', cursos: 2, pessoas: 1, periodo: 'mensal' })); $('.plano-ed:last-child input').focus(); };
     $('#planosEd').onclick = e => { if ('tira' in e.target.dataset) e.target.closest('.plano-ed').remove(); };
     $('#fs').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
@@ -361,7 +379,7 @@ async function site() {
       $$('.plano-ed').forEach((q, i) => { const v = k => $(`[data-k=${k}]`, q), x = k => v(k).value.trim();
         itens[q.dataset.id] = { nome: x('nome'), cursos: Math.max(0, Math.min(20, Math.round(+x('cursos')) || 0)), pessoas: Math.max(1, Math.min(20, Math.round(+x('pessoas')) || 1)), periodo: x('periodo'), preco: numero(x('preco')), linkPagamento: x('linkPagamento'), texto: x('texto'), ativo: v('ativo').checked, ordem: i }; });
       if (Object.values(itens).some(x => x.ativo && !x.preco)) return aviso('Um plano que aparece no site precisa de preço.', true);
-      l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas'), semJuros: Math.max(1, Math.min(11, Math.round(+d.get('semJuros')) || 1)) });
+      l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas'), infinitetag: limparTag(d.get('infinitetag')), semJuros: Math.max(1, Math.min(11, Math.round(+d.get('semJuros')) || 1)) });
       l.set(fb.doc(db, 'config', 'planos'), { itens });
       await l.commit();
       aviso('Site atualizado.');
@@ -371,6 +389,15 @@ async function site() {
 
 /* ---------- entrada ---------- */
 const u = await usuario;
-if (!u) location.replace('entrar.html?depois=admin.html');
+if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('admin.html' + location.search));
 else if (!await ehAdmin(u).catch(() => false)) tela.innerHTML = `<div class="painel"><h1>Só para admin</h1><p>A conta ${esc(u.email)} não é administradora da Zerei.</p><p><a href="membros.html">Ir para minha área</a></p></div>`;
-else { addEventListener('hashchange', rota); rota(); }
+else {
+  addEventListener('hashchange', rota);
+  const v = voltaDoPagamento();
+  if (v) {
+    history.replaceState(null, '', location.pathname + '#site');
+    const r = await conferir(limparTag((await ler('config', 'site'))?.infinitetag), v).catch(e => { console.error(e); return {}; });
+    await perguntar(r.pago ? 'O teste funcionou!' : 'O teste não foi confirmado', r.pago ? `A InfinitePay confirmou ${reais(r.valor / 100)} ${r.meio}. A compra no site segue o mesmo caminho.` : 'Veja se o valor aparece em Suas vendas, na InfinitePay, e tente de novo.', 'Entendi');
+  }
+  rota();
+}
