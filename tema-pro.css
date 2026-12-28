@@ -1,0 +1,73 @@
+/* Visual profissional. Vale quando <html data-tema="pro">; estilo.css é a base dos dois. */
+.so-pro,[data-tema=pro] .so-pixel{display:none}[data-tema=pro] .so-pro{display:inline}
+[data-tema=pro]{--tinta:#2a1a3d;--rosa:#b3214f;--rosa2:#8f1a3f;--azul:#7a2350;--sol:#f3eef6;--sol2:#d9cfe0;--areia:#f3eef6;--linha:#ddd5e3;--suave:#f6f3f8;--cinza:#63566d;--jogo:"IBM Plex Sans",system-ui,sans-serif;--moldura:0 0 0 1px var(--linha)}
+[data-tema=pro] body{font-family:"IBM Plex Sans",system-ui,sans-serif;color:#221730}
+[data-tema=pro] :is(h1,h2,h3){font-weight:600;line-height:1.12;letter-spacing:-.012em}
+[data-tema=pro] h1{font-size:clamp(32px,4.4vw,46px)}[data-tema=pro] h2{font-size:clamp(26px,3vw,34px)}[data-tema=pro] h3{font-size:20px}
+[data-tema=pro] .painel h1{font-size:clamp(30px,3.6vw,40px)}[data-tema=pro] .vazio h1{font-size:28px}
+
+[data-tema=pro] .btn{background:var(--rosa);box-shadow:none;border-radius:8px;font:600 16px/1.2 var(--jogo);padding:10px 20px;margin:0}
+[data-tema=pro] .btn:hover{background:var(--rosa2)}[data-tema=pro] .btn:active{transform:none;background:#741435}
+[data-tema=pro] .btn.claro{background:#fff;color:var(--tinta);box-shadow:inset 0 0 0 1px #b9adc4}[data-tema=pro] .btn.claro:hover{background:var(--suave)}
+[data-tema=pro] .btn.peq{font-size:15px;padding:8px 16px}
+[data-tema=pro] .txt{font-weight:600;text-underline-offset:3px}
+
+[data-tema=pro] .topo{background:#221433}
+[data-tema=pro] .marca{font:700 25px/1 var(--jogo);color:#fff;text-shadow:none;letter-spacing:-.02em}
+[data-tema=pro] .topo nav :is(a,button){font:600 15px/1 var(--jogo);padding:0 11px;border-radius:7px}
+[data-tema=pro] .topo nav a.aqui{background:#ffffff24;color:#fff}
+
+[data-tema=pro] :is(.curso,.plano,.vazio,.bloco,.caixa,.continua,.janela,.entrada>div,dialog,.duvidas details,.modos){margin:0;border-radius:12px}
+[data-tema=pro] :is(.curso,.continua,.modos){overflow:hidden}
+[data-tema=pro] a.curso{transition:box-shadow .15s}[data-tema=pro] a.curso:hover{box-shadow:0 0 0 1px #a897b6,0 10px 26px #2a1a3d1f}
+[data-tema=pro] .curso b.valor{font:600 16px/1.2 var(--jogo)}[data-tema=pro] .cartoes>.curso:only-child h3{font-size:30px}
+[data-tema=pro] .plano b.valor{font:600 32px/1 var(--jogo)}[data-tema=pro] .valor-g{font:600 21px/1.2 var(--jogo)}
+[data-tema=pro] .continua h2{font-size:clamp(24px,2.8vw,32px)}
+[data-tema=pro] .numeros b,[data-tema=pro] .conta-n b{font:600 32px/1.1 var(--jogo);font-variant-numeric:tabular-nums}[data-tema=pro] .conta-n b{color:var(--tinta)}
+[data-tema=pro] .selo{border-radius:6px;font-weight:600}[data-tema=pro] .selo.on{background:#2a1a3d}[data-tema=pro] .selo.breve{background:#fbe6c4}
+[data-tema=pro] .num{width:36px;height:36px;border-radius:50%;font:600 16px/1 var(--jogo);background:var(--tinta);color:#fff;box-shadow:none}[data-tema=pro] .num.ok{background:#cfead6;color:#14592d}[data-tema=pro] .num.nao{background:#ebe5ef;color:var(--cinza)}
+[data-tema=pro] .barra-prog{height:8px;border:0;border-radius:4px;background:#e4dce9}[data-tema=pro] .barra-prog i{background:#2f8a50;border-radius:4px}
+[data-tema=pro] .lista{border-top-color:var(--linha)}[data-tema=pro] .lista strong{font-weight:600;font-size:17px}
+[data-tema=pro] .ha li::before{width:8px;height:8px;top:9px;left:4px;border-radius:50%;background:#2f8a50;box-shadow:none}[data-tema=pro] .ha.nao li::before{background:var(--rosa)}
+[data-tema=pro] .vem{border:0;border-radius:12px;margin:0;background:var(--suave)}[data-tema=pro] :is(.sol,.areia) .vem{background:#fff}
+
+[data-tema=pro] :is(input:not([type=checkbox],[type=color],[type=radio]),select,textarea){border:1px solid #9d90a9;border-radius:8px}
+[data-tema=pro] label{font-weight:600}
+[data-tema=pro] .opcao span{border:1px solid #9d90a9;border-radius:8px;font-weight:600}[data-tema=pro] .opcao legend{font-weight:600}
+[data-tema=pro] dialog{box-shadow:0 18px 60px #22143366}[data-tema=pro] dialog::backdrop{background:#221433a8}
+[data-tema=pro] #aviso{border-radius:10px;font-weight:600}
+[data-tema=pro] .modulo{border:1px solid var(--linha);border-radius:10px}
+
+/* página inicial */
+[data-tema=pro] .heroi{border:0;background:#221433}[data-tema=pro] .cena{image-rendering:auto}[data-tema=pro] .rua{border:0;height:190px;background:#4a2850}
+[data-tema=pro] .heroi h1{font-size:clamp(38px,5.2vw,62px);line-height:1.04;letter-spacing:-.025em}
+[data-tema=pro] .heroi .txt{color:#fff}
+[data-tema=pro] .janela{padding:24px;box-shadow:0 24px 60px #1409204d}
+[data-tema=pro] .cab b{font:600 17px/1.2 var(--jogo)}[data-tema=pro] .pts i{height:6px;border-radius:3px}[data-tema=pro] .pts i.on{background:#2f8a50;box-shadow:none}
+[data-tema=pro] .perg{font-size:18px;font-weight:600}[data-tema=pro] .ops{gap:10px;padding:0}
+[data-tema=pro] .op{border-radius:8px;font-weight:600;box-shadow:inset 0 0 0 1px #b9adc4}[data-tema=pro] .op:hover:enabled{background:var(--suave)}[data-tema=pro] .op.sim{background:#d8f0de;box-shadow:inset 0 0 0 2px #2f8a50}[data-tema=pro] .op.nao{animation:none;background:#fbe3ea}
+[data-tema=pro] .ve pre{border-radius:8px;background:#0f161d;color:#e7ecf0;font-family:"IBM Plex Mono",Consolas,monospace}
+[data-tema=pro] .faixa.sol{background:#fff}[data-tema=pro] .faixa.azul{background:#f3eef6;color:#221730}[data-tema=pro] .faixa.roxo{background:#2a1a3d}[data-tema=pro] .faixa.rosa{background:#8f1a3f}
+[data-tema=pro] .faixa.sol .vem{background:var(--suave)}
+[data-tema=pro] .telas img{border:0;border-radius:14px;box-shadow:0 12px 34px #2a1a3d2e}[data-tema=pro] .telas b{font:600 18px/1.3 var(--jogo);color:inherit}
+[data-tema=pro] .passos h3{font-size:21px;color:#fff}[data-tema=pro] .passos svg{width:44px;height:44px;padding:0;background:none;color:#ffb98a}
+[data-tema=pro] .duvidas{gap:0;border-top:1px solid var(--linha)}[data-tema=pro] .duvidas details{box-shadow:none;border-radius:0;border-bottom:1px solid var(--linha)}[data-tema=pro] .duvidas summary{font-weight:600;font-size:17px;padding:16px 2px}[data-tema=pro] .duvidas p{padding:0 2px 18px}
+[data-tema=pro] .rodape{background:#221433}[data-tema=pro] .rodape a{color:#fff}
+[data-tema=pro] .entrada{background:linear-gradient(#2f1c40,#8d4a60 78%,#d99a7c)}
+
+/* área do aluno */
+[data-tema=pro] .membros{background:#fff}
+[data-tema=pro] .modos button{font:600 15px/1 var(--jogo);padding:4px 16px}
+[data-tema=pro] .caminho{margin:0 auto;width:100%;border-radius:14px;background:linear-gradient(#efe6f1,#f7efe9)}
+[data-tema=pro] .trilha i{width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#b6a5c1}[data-tema=pro] .trilha i.on{background:#2f8a50}
+[data-tema=pro] :is(.no,.chegada){width:64px;height:64px;margin-left:-32px;top:58px;border-radius:50%;background:var(--rosa);color:#fff!important;box-shadow:0 0 0 5px #fff,0 6px 16px #2a1a3d30}
+[data-tema=pro] .no>b{font:600 23px/1 var(--jogo)}[data-tema=pro] .no>b svg{width:24px;height:24px}
+[data-tema=pro] .no.feito{background:#2f8a50;box-shadow:0 0 0 5px #fff,0 6px 16px #2a1a3d30}[data-tema=pro] :is(.no.fechado,.chegada.fechado){background:#e2d9e8;color:var(--cinza)!important;box-shadow:0 0 0 5px #fff}
+[data-tema=pro] .no:active{transform:none}[data-tema=pro] .no u{border:0;height:6px;bottom:-17px;border-radius:3px;overflow:hidden;background:#e2d9e8}
+[data-tema=pro] .heroi-no{display:none}[data-tema=pro] .chegada{margin-top:0;top:auto;transform:translateY(58px)}[data-tema=pro] .chegada svg{width:30px;height:30px;filter:none;opacity:1}
+[data-tema=pro] .rotulo{border:0;border-radius:9px;box-shadow:0 0 0 1px var(--linha);padding:7px 11px}[data-tema=pro] .rotulo strong{font-weight:600}
+[data-tema=pro] .codigo{font:600 25px/1 var(--jogo);border-radius:8px}
+[data-tema=pro] .dias i{background:#2f8a50;box-shadow:none;border-radius:3px 3px 0 0}
+[data-tema=pro] .certificado{background:#fff;border:1px solid #b9adc4;outline:10px solid #2a1a3d;outline-offset:-22px;padding:clamp(44px,6vw,76px)}[data-tema=pro] .certificado header b{font:700 32px/1 var(--jogo)}[data-tema=pro] .certificado h1{font-family:inherit;font-weight:600}
+@media(max-width:860px){[data-tema=pro] .rua{height:140px}}
+@media(max-width:430px){[data-tema=pro] .topo nav.abas a{font-size:14px;padding:0 6px}}

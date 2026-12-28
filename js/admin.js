@@ -3,7 +3,10 @@ import { CORES, DESENHOS } from './pixel.js';
 import { opcoesDoJogo } from './ajustes.js';
 
 const tela = $('#tela');
-const NOME = { mensal: 'Plano mensal', anual: 'Plano anual' };
+const PERIODO = { mensal: 'Por mês', anual: 'Por ano' };
+let planos = {};
+const nomePlano = k => planos[k]?.nome || k;
+const lerPlanos = async () => { planos = (await ler('config', 'planos'))?.itens || {}; };
 const STATUS = { rascunho: ['Rascunho', ''], em_breve: ['Em produção', 'breve'], publicado: ['À venda', 'on'] };
 const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
 const numero = v => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return n > 0 ? n : null; };
@@ -88,6 +91,9 @@ async function editar(id) {
   return { html, liga: () => ligarEditor(id, c) };
 }
 
+// O jogo traz o teste de 80% que abre o módulo para quem já sabe o assunto.
+const temTeste = doc => doc.querySelector('meta[name="zerei:teste"]')?.content === '1';
+
 function ligarEditor(id, c) {
   const f = $('#f'), conteudos = new Map(), apagados = new Set();
   const campos = () => {
@@ -141,6 +147,7 @@ function ligarEditor(id, c) {
     if (arq.size > 900_000) { e.target.value = ''; return aviso('O arquivo passa de 900 KB. Divida o módulo em partes menores.', true); }
     conteudos.set(m.id, await arq.text());
     m.temConteudo = true;
+    m.teste = temTeste(new DOMParser().parseFromString(conteudos.get(m.id), 'text/html'));
     mudou();
     // Só troca o selo: redesenhar a lista perderia outro arquivo escolhido neste instante.
     const selo = $('.selo', cartao);
@@ -158,7 +165,7 @@ function ligarEditor(id, c) {
       const m = c.modulos[n - 1], html = await a.text(), doc = new DOMParser().parseFromString(html, 'text/html'), meta = k => doc.querySelector(`meta[name="zerei:${k}"]`)?.content?.trim();
       conteudos.set(m.id, html);
       c.opcoes = opcoesDoJogo(meta('opcoes')) || c.opcoes;
-      Object.assign(m, { temConteudo: true, titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
+      Object.assign(m, { temConteudo: true, teste: temTeste(doc), titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
     }
     mudou();
     modulos();
@@ -232,7 +239,7 @@ async function encolher(arq) {
 
 /* ---------- alunos ---------- */
 async function alunos() {
-  const [us, as, cs] = await Promise.all([lista(fb.collection(db, 'usuarios')), lista(fb.collection(db, 'acessos')), todos()]);
+  const [us, as, cs] = await Promise.all([lista(fb.collection(db, 'usuarios')), lista(fb.collection(db, 'acessos')), todos(), lerPlanos()]);
   const ac = new Map(as.map(a => [a.id, a])), ativa = a => (a?.assinatura?.ate?.toMillis() || 0) > Date.now();
   us.sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
   const linha = x => { const a = ac.get(x.id), n = Object.keys(a?.cursos || {}).length;
@@ -251,7 +258,7 @@ async function alunos() {
 function gerenciar(x, a, cs) {
   const d = $('#dal'), s = a.assinatura, dia = s?.ate ? new Date(s.ate.toMillis() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : '';
   d.innerHTML = `<form><h2>${esc(x.nome || x.email)}</h2><p>${esc(x.email)}</p><div><b>Cursos avulsos</b>${cs.map(c => `<label class="marca-ok"><input type="checkbox" name="c" value="${esc(c.id)}" ${c.id in (a.cursos || {}) ? 'checked' : ''}>${esc(c.titulo)}</label>`).join('') || '<p>Nenhum curso criado.</p>'}</div>
-    <label>Assinatura<select name="plano"><option value="">Sem assinatura</option>${Object.entries(NOME).map(([k, n]) => `<option value="${k}" ${s?.plano === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Assinatura<select name="plano"><option value="">Sem assinatura</option>${Object.keys({ ...planos, ...(s?.plano ? { [s.plano]: 1 } : {}) }).map(k => `<option value="${esc(k)}" ${s?.plano === k ? 'selected' : ''}>${esc(planos[k]?.nome || s?.nome || k)}</option>`).join('')}</select></label>
     <label>Vale até<input type="date" name="ate" value="${dia}"></label><div class="acoes"><button class="btn claro" type="button">Voltar</button><button class="btn">Salvar</button></div></form>`;
   const f = $('form', d);
   $('button[type=button]', d).onclick = () => d.close();
@@ -262,8 +269,10 @@ function gerenciar(x, a, cs) {
     const marcados = $$('[name=c]:checked', f).map(i => i.value), novos = {};
     for (const id of marcados) novos[id] = a.cursos?.[id] || { origem: 'admin', desde: fb.Timestamp.now() };
     const ate = plano && fb.Timestamp.fromDate(new Date(f.ate.value + 'T23:59:59'));
-    const igual = plano === s?.plano && f.ate.value === dia;
-    await fb.setDoc(fb.doc(db, 'acessos', x.id), { cursos: novos, ...(plano ? { assinatura: igual ? s : { plano, status: 'ativa', ate } } : {}) });
+    const igual = plano === s?.plano && f.ate.value === dia, nova = plano && assinar(plano, ate, s), l = fb.writeBatch(db);
+    await acertarVagas(l, x.id, plano ? (igual ? s : nova) : null);
+    l.set(fb.doc(db, 'acessos', x.id), { cursos: novos, ...(plano ? { assinatura: igual ? s : nova } : {}) });
+    await l.commit();
     d.close();
     aviso('Acesso atualizado.');
     rota();
@@ -271,18 +280,27 @@ function gerenciar(x, a, cs) {
   d.showModal();
 }
 
+// O que fica em acessos/{uid}.assinatura. vagas 0 = todos os cursos do plano, para uma pessoa.
+const assinar = (k, ate, antes) => ({ plano: k, nome: planos[k]?.nome || antes?.nome || k, vagas: planos[k]?.cursos ?? antes?.vagas ?? 0, pessoas: planos[k]?.pessoas ?? antes?.pessoas ?? 1, status: 'ativa', ate });
+// As vagas guardam a mesma validade da assinatura: renovou, estendem; diminuiu ou acabou, saem.
+async function acertarVagas(l, uid, a) {
+  for (const v of await lista(fb.query(fb.collection(db, 'vagas'), fb.where('pagador', '==', uid)))) {
+    if (a && v.n <= a.vagas) l.update(fb.doc(db, 'vagas', v.id), { ate: a.ate }); else l.delete(fb.doc(db, 'vagas', v.id));
+  }
+}
+
 // Renovação soma a partir do fim do período atual, se ele ainda não acabou.
 function somar(plano, ate) {
   const d = new Date(Math.max(Date.now(), ate?.toMillis() || 0)), dia = d.getDate();
-  d.setMonth(d.getMonth() + (plano === 'anual' ? 12 : 1));
+  d.setMonth(d.getMonth() + (planos[plano]?.periodo === 'anual' ? 12 : 1));
   if (d.getDate() !== dia) d.setDate(0);
   return d;
 }
 
 /* ---------- pedidos ---------- */
 async function pedidos() {
-  const [ps, cs] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos()]);
-  const nome = p => NOME[p.item] || cs.find(c => c.id === p.item)?.titulo || p.item;
+  const [ps, cs] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos(), lerPlanos()]);
+  const nome = p => ['plano', 'cancelar'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || p.item;
   ps.sort((a, b) => b.criadoEm - a.criadoEm);
   const abertos = ps.filter(p => p.status === 'novo' && p.tipo !== 'aviso'), espera = ps.filter(p => p.tipo === 'aviso' && p.status === 'novo'), velhos = ps.filter(p => p.status !== 'novo').slice(0, 50);
   const OQUE = { curso: 'quer comprar', plano: 'quer assinar', cancelar: 'quer cancelar' }, SIM = { curso: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento' };
@@ -297,7 +315,11 @@ async function pedidos() {
     $$('[data-sim]').forEach(b => b.onclick = () => acao(b, async () => {
       const p = ps.find(x => x.id === b.dataset.sim), ref = fb.doc(db, 'acessos', p.uid), a = await ler('acessos', p.uid) || {}, l = fb.writeBatch(db);
       if (p.tipo === 'curso') l.set(ref, { cursos: { [p.item]: { origem: 'compra', desde: fb.Timestamp.now() } } }, { merge: true });
-      if (p.tipo === 'plano') l.set(ref, { assinatura: { plano: p.item, status: 'ativa', ate: fb.Timestamp.fromDate(somar(p.item, a.assinatura?.ate)) } }, { merge: true });
+      if (p.tipo === 'plano') {
+        const nova = assinar(p.item, fb.Timestamp.fromDate(somar(p.item, a.assinatura?.ate)), a.assinatura);
+        l.set(ref, { assinatura: nova }, { merge: true });
+        await acertarVagas(l, p.uid, nova);
+      }
       if (p.tipo === 'cancelar' && a.assinatura) l.set(ref, { assinatura: { status: 'cancelada' } }, { merge: true });
       l.update(fb.doc(db, 'pedidos', p.id), { status: 'feito' });
       await l.commit();
@@ -309,21 +331,36 @@ async function pedidos() {
 
 /* ---------- site e planos ---------- */
 async function site() {
-  const [s, p] = await Promise.all([ler('config', 'site'), ler('config', 'planos')]);
+  const [s] = await Promise.all([ler('config', 'site'), lerPlanos()]);
+  // Sem nenhum plano ainda, começa com três modelos fechados e sem preço.
+  const ps = Object.keys(planos).length ? Object.entries(planos).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.ordem - b.ordem)
+    : [['cursos-2', '2 cursos', 2, 1], ['cursos-3', '3 cursos', 3, 1], ['familia', 'Família', 4, 4]].map(([id, nome, cursos, pessoas]) => ({ id, nome, cursos, pessoas, periodo: 'mensal', preco: null, texto: '', linkPagamento: '', ativo: false }));
+  const quadro = p => `<div class="bloco plano-ed" data-id="${esc(p.id)}"><div class="linha entre"><b>${esc(p.nome || 'Plano novo')}</b><button class="txt erro-txt" type="button" data-tira>Remover</button></div>
+    <div class="duas"><label>Nome<input data-k="nome" maxlength="60" required value="${esc(p.nome)}"></label><label>Quantos cursos (0 = todos, para uma pessoa)<input data-k="cursos" type="number" min="0" max="20" required value="${esc(p.cursos)}"></label>
+    <label>Para quantas pessoas<input data-k="pessoas" type="number" min="1" max="20" required value="${esc(p.pessoas || 1)}"></label>    <label>Preço (R$)<input data-k="preco" inputmode="decimal" placeholder="Em definição" value="${emTexto(p.preco)}"></label><label>Cobrança<select data-k="periodo">${Object.entries(PERIODO).map(([k, n]) => `<option value="${k}" ${p.periodo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <label>Link de pagamento (https://)<input data-k="linkPagamento" type="url" pattern="https://.*" value="${esc(p.linkPagamento)}"></label><label>O que inclui (em branco, o site escreve)<input data-k="texto" maxlength="200" value="${esc(p.texto)}"></label>
+    <label class="marca-ok"><input type="checkbox" data-k="ativo" ${p.ativo ? 'checked' : ''}>Mostrar no site</label></div>`;
   return { html: `<div class="painel"><h1>Site e planos</h1><form class="pilha" id="fs" style="max-width:760px"><h2>Primeira tela</h2>
     <label>Título<input name="titulo" maxlength="80" value="${esc(s?.titulo)}" placeholder="Aprenda jogando. Zere de verdade."></label><label>Texto<textarea name="subtitulo" maxlength="300" placeholder="Em branco, usa o texto padrão do site.">${esc(s?.subtitulo)}</textarea></label>
     <label>E-mail de contato (fica público no site)<input name="contato" type="email" value="${esc(s?.contato)}"></label>
     <label>Quem assina o certificado (nome ou empresa)<input name="emissor" maxlength="120" value="${esc(s?.emissor)}" placeholder="Zerei"></label>
-    <h2>Assinatura</h2><p>Um plano só aparece no site quando está aberto e tem preço.</p>${Object.entries(NOME).map(([k, n]) => `<div class="bloco"><h3>${n}</h3><div class="duas"><label>Preço (R$)<input name="${k}_preco" inputmode="decimal" value="${emTexto(p?.[k]?.preco)}"></label><label>Link de pagamento (https://)<input name="${k}_link" type="url" pattern="https://.*" value="${esc(p?.[k]?.linkPagamento)}"></label></div><label>O que inclui<input name="${k}_texto" maxlength="200" value="${esc(p?.[k]?.texto)}"></label><label class="marca-ok"><input type="checkbox" name="${k}_ativo" ${p?.[k]?.ativo ? 'checked' : ''}>Aberto para assinar</label></div>`).join('')}
+    <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
+    <div class="linha"><button class="btn claro peq" type="button" id="maisPlano">Adicionar plano</button></div>
     <div><button class="btn">Salvar</button></div></form></div>`,
-  liga: () => { $('#fs').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
-    const d = new FormData(e.target), l = fb.writeBatch(db), t = k => d.get(k).trim();
-    const plano = k => ({ preco: numero(d.get(k + '_preco')), linkPagamento: t(k + '_link'), texto: t(k + '_texto'), ativo: d.has(k + '_ativo') });
-    l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor') });
-    l.set(fb.doc(db, 'config', 'planos'), { mensal: plano('mensal'), anual: plano('anual') });
-    await l.commit();
-    aviso('Site atualizado.');
-  }); }; } };
+  liga: () => {
+    $('#maisPlano').onclick = () => { $('#planosEd').insertAdjacentHTML('beforeend', quadro({ id: 'p' + crypto.randomUUID().slice(0, 8), nome: '', cursos: 2, pessoas: 1, periodo: 'mensal' })); $('.plano-ed:last-child input').focus(); };
+    $('#planosEd').onclick = e => { if ('tira' in e.target.dataset) e.target.closest('.plano-ed').remove(); };
+    $('#fs').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
+      const d = new FormData(e.target), l = fb.writeBatch(db), t = k => d.get(k).trim(), itens = {};
+      $$('.plano-ed').forEach((q, i) => { const v = k => $(`[data-k=${k}]`, q), x = k => v(k).value.trim();
+        itens[q.dataset.id] = { nome: x('nome'), cursos: Math.max(0, Math.min(20, Math.round(+x('cursos')) || 0)), pessoas: Math.max(1, Math.min(20, Math.round(+x('pessoas')) || 1)), periodo: x('periodo'), preco: numero(x('preco')), linkPagamento: x('linkPagamento'), texto: x('texto'), ativo: v('ativo').checked, ordem: i }; });
+      if (Object.values(itens).some(x => x.ativo && !x.preco)) return aviso('Um plano que aparece no site precisa de preço.', true);
+      l.set(fb.doc(db, 'config', 'site'), { titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas') });
+      l.set(fb.doc(db, 'config', 'planos'), { itens });
+      await l.commit();
+      aviso('Site atualizado.');
+    }); };
+  } };
 }
 
 /* ---------- entrada ---------- */

@@ -16,10 +16,10 @@ const PERG = [
 
 export function fase0(jan, cv) {
   const pula = cena(cv);
-  const cab = n => `<div class="cab"><b>Fase 0</b><span class="pts" role="img" aria-label="${n} de 3 certas">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>`;
+  const cab = n => `<div class="cab"><b><span class="so-pixel">Fase 0</span><span class="so-pro">Experimente agora</span></b><span class="pts" role="img" aria-label="${n} de 3 certas">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>`;
   function pergunta(n, foco) {
     if (n === 3) {
-      jan.innerHTML = cab(3) + '<h2>Você zerou a fase 0</h2><p>Você leu uma fórmula do Excel, seguiu um programa em Python e descobriu por que senha curta é fraca. Os cursos funcionam desse jeito: você tenta, entende o porquê e passa de fase.</p><div class="linha"><a class="btn" href="#cursos">Escolher um curso</a><button class="btn claro" id="denovo">Jogar de novo</button></div>';
+      jan.innerHTML = cab(3) + '<h2><span class="so-pixel">Você zerou a fase 0</span><span class="so-pro">Três de três</span></h2><p>Você leu uma fórmula do Excel, seguiu um programa em Python e descobriu por que senha curta é fraca. Os cursos funcionam desse jeito: você tenta, entende o porquê e passa de fase.</p><div class="linha"><a class="btn" href="#cursos">Escolher um curso</a><button class="btn claro" id="denovo">Jogar de novo</button></div>';
       jan.querySelector('#denovo').onclick = () => { pula(0); pergunta(0, true); };
       jan.querySelector('.btn').focus({ preventScroll: true });
       return;

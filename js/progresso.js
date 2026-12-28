@@ -1,10 +1,12 @@
 // Progresso do aluno e certificado.
 // Conversa com o jogo por postMessage, sempre com zerei: 1:
 //   jogo -> site  { tipo: 'pronto' }
-//   site -> jogo  { tipo: 'estado', nome, dados, comum, config: { geral: { idade, letra, animacoes }, curso: { ... } } }
+//   site -> jogo  { tipo: 'estado', nome, dados, comum, admin: true (só para admin), config: { geral: { idade, letra, animacoes }, curso: { ... } } }
 //   site -> jogo  { tipo: 'config', config }         quando a pessoa muda uma configuração com o jogo aberto
 //   jogo -> site  { tipo: 'configurar', curso: {} }  quando muda uma configuração do curso dentro do jogo
-//   jogo -> site  { tipo: 'salvar', dados, comum, resumo: { feitas, total, estrelas, concluido, nota } }
+//   jogo -> site  { tipo: 'salvar', dados, comum, resumo: { feitas, total, estrelas, concluido, nota, liberado } }
+//     liberado: true = passou no teste (80%) que abre este módulo e os anteriores. Não conta como concluído.
+//     O arquivo que tem esse teste traz <meta name="zerei:teste" content="1">.
 //   site -> jogo  { tipo: 'salvo' } ou { tipo: 'erro' }
 import { fb, db, ler } from './base.js';
 
@@ -21,7 +23,8 @@ export async function abrirProgresso(u, curso, mod) {
   try { sobra = le(localStorage.getItem(chave)); } catch {}
   if (sobra && sobra.em < (nuvem?.atualizadoEm?.toMillis() || 0)) sobra = null;
   let pend = sobra ? { comum: sobra.comum, modulos: sobra.modulos } : null, relogio, indo = null;
-  const concluido = { [mod]: !!nuvem?.modulos?.[mod]?.concluido };
+  const marca = k => !!(nuvem?.modulos?.[mod]?.[k] || sobra?.modulos?.[mod]?.[k]);
+  let concluido = marca('concluido'), liberado = marca('liberado');
   const guardar = () => { try { pend ? localStorage.setItem(chave, JSON.stringify({ ...pend, em: Date.now() })) : localStorage.removeItem(chave); } catch {} };
   let contar = () => {};
 
@@ -46,26 +49,28 @@ export async function abrirProgresso(u, curso, mod) {
     salvar({ dados, comum, resumo = {} }) {
       const d = JSON.stringify(dados ?? null), c = comum == null ? null : JSON.stringify(comum);
       if (d.length > LIMITE || (c && c.length > LIMITE_COMUM)) throw new Error('progresso grande demais');
-      concluido[mod] ||= resumo.concluido === true;
+      concluido ||= resumo.concluido === true;
+      const passou = !liberado && resumo.liberado === true;
+      liberado ||= passou;
       const total = inteiro(resumo.total, 9999);
       pend = { comum: c ?? pend?.comum, modulos: { ...pend?.modulos, [mod]: {
         dados: d, total, feitas: Math.min(total, inteiro(resumo.feitas, 9999)), estrelas: inteiro(resumo.estrelas, 99999),
-        concluido: concluido[mod], nota: resumo.nota == null ? null : inteiro(resumo.nota, 100)
+        concluido, ...(liberado ? { liberado } : {}), nota: resumo.nota == null ? null : inteiro(resumo.nota, 100)
       } } };
       guardar();
       clearTimeout(relogio);
-      relogio = setTimeout(enviar, resumo.concluido ? 0 : ESPERA);
+      relogio = setTimeout(enviar, resumo.concluido || passou ? 0 : ESPERA);
     }
   };
 }
 
-export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou) {
+export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou, admin) {
   const manda = m => quadro.contentWindow?.postMessage({ zerei: 1, ...m }, '*');
-  const config = () => { const { modulos, ...geral } = cfg.geral; return { geral, curso: cfg.curso }; };
+  const config = () => { const { modulos, tema, ...geral } = cfg.geral; return { geral, curso: cfg.curso }; };
   const ouve = e => {
     if (e.source !== quadro.contentWindow || e.data?.zerei !== 1) return;
     usou?.();
-    if (e.data.tipo === 'pronto') manda({ tipo: 'estado', nome, dados: prog.dados, comum: prog.comum, config: config() });
+    if (e.data.tipo === 'pronto') manda({ tipo: 'estado', nome, dados: prog.dados, comum: prog.comum, ...(admin ? { admin: true } : {}), config: config() });
     if (e.data.tipo === 'configurar' && e.data.curso) { configurar(e.data.curso); manda({ tipo: 'config', config: config() }); }
     if (e.data.tipo === 'salvar') {
       try { prog.salvar(e.data); prog.dados = e.data.dados; prog.comum = e.data.comum ?? prog.comum; dizer('Salvando…'); }
@@ -83,6 +88,18 @@ export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou) {
     return Promise.race([prog.enviar(), new Promise(r => setTimeout(r, 2500))]);
   };
   return { sair, mudou: () => manda({ tipo: 'config', config: config() }) };
+}
+
+// Um módulo abre quando o anterior foi zerado, quando a pessoa passou no teste dele (ou de um mais adiante) ou quando ela já tinha começado.
+export function abertos(c, p) {
+  const ms = c.modulos || [], f = m => p?.modulos?.[m.id], ate = ms.findLastIndex(m => f(m)?.liberado);
+  return ms.map((m, i) => i <= ate || !i || m.gratis || !!f(ms[i - 1])?.concluido || !!f(m)?.concluido || f(m)?.feitas > 0);
+}
+// Fase onde a pessoa parou. Quem pulou pelo teste continua dali, e depois volta ao que ficou para trás.
+export function proxima(c, p, serve = m => m.temConteudo) {
+  const ms = c.modulos || [], f = m => p?.modulos?.[m.id], falta = m => serve(m) && !f(m)?.concluido, ab = abertos(c, p);
+  const ate = Math.max(0, ms.findLastIndex(m => f(m)?.liberado));
+  return ms.find((m, i) => i >= ate && ab[i] && falta(m)) || ms.find((m, i) => ab[i] && falta(m));
 }
 
 export function resumoDoCurso(c, p) {

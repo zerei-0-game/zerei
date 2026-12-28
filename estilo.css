@@ -35,7 +35,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 @media(min-width:760px){.cartoes>.curso:only-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cartoes>.curso:only-child .corpo{padding:28px;display:flex;flex-direction:column;gap:12px;font-size:18px}.cartoes>.curso:only-child h3{font-size:42px}.cartoes>.curso:only-child .capa{height:100%;min-height:270px;aspect-ratio:auto}}
 .curso .corpo{padding:16px 18px 20px;display:grid;gap:8px;flex:1;align-content:start}
 .curso .pe{margin-top:auto;padding-top:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.curso b.valor{font:400 25px/1 var(--jogo)}
+.valor-g{font:400 31px/1 var(--jogo)}.curso b.valor{font:400 25px/1 var(--jogo)}
 .capa{aspect-ratio:16/9;overflow:hidden;background:var(--azul)}.capa img,.capa svg{width:100%;height:100%;object-fit:cover;display:block}
 
 .lados{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
@@ -114,6 +114,7 @@ dialog.ajustes{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px
 .op.sim{background:#c9f0cf}.op.nao{background:#ffd9e4;animation:treme .28s steps(4)}@keyframes treme{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .de{font-size:15px;font-weight:700;color:#5b4a66}.ve{display:grid;gap:10px;justify-items:start}.ve table{border-collapse:collapse;font-size:16px;background:#fff}.ve th,.ve td{border:1px solid #b9afc0;padding:3px 16px;text-align:left}.ve th{background:#eee8f1;font-weight:700;padding:3px 10px;text-align:center}.ve td:last-child{text-align:right}.ve pre{margin:0;max-width:100%;overflow-x:auto;background:#0d1b16;color:#5dff9b;padding:10px 14px;font:600 15px/1.5 ui-monospace,Consolas,monospace}
 .ret{font-size:16px}.ret b{color:var(--certo)}.ret.erro b{color:#a81245}
+.heroi .txt{justify-self:start;color:#fff}
 .sol{background:var(--sol)}
 .vem{border:4px dashed var(--tinta);margin:0 4px;padding:20px 22px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between}.vem p{max-width:none}
 .estilos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(26px,5vw,72px);align-items:center}
@@ -150,3 +151,5 @@ dialog.ajustes{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px
 .ha.nao li::before{background:var(--rosa);box-shadow:inset 0 -4px 0 var(--rosa2)}.codigo{font:400 38px/1 var(--jogo);text-align:center;background:var(--suave);padding:14px 6px}
 .dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;max-width:520px}.dias div{display:grid;justify-items:center;gap:4px;font-size:14px}.dias i{display:block;width:100%;min-height:4px;background:#5fb548;box-shadow:inset 0 -4px 0 #38802c}
 @media(max-width:430px){.topo nav.abas{gap:0;justify-content:space-between}.topo nav.abas a{font-size:18.5px;padding:0 5px}}
+/* vagas do plano */
+.vagas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}.vagas .caixa{align-content:start}.vagas .btn{justify-self:start}

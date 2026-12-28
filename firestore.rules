@@ -14,10 +14,19 @@ service cloud.firestore {
 
     function temAcesso(curso) {
       let caminho = /databases/$(db)/documents/acessos/$(request.auth.uid);
-      return exists(caminho) && (
+      return (exists(caminho) && (
         curso in get(caminho).data.get('cursos', {})
-        || (assinaturaValida(get(caminho).data) && noPlano(curso))
-      );
+        || (assinaturaValida(get(caminho).data) && get(caminho).data.get(['assinatura', 'vagas'], 0) == 0 && noPlano(curso))
+      )) || temVaga(curso);
+    }
+    // Plano por quantidade: quem paga dá cada vaga a uma pessoa (vagas/{pagador}_{n}).
+    // O passe é só o endereço da vaga, gravado pelo próprio aluno; quem vale é a vaga.
+    function temVaga(curso) {
+      let passe = /databases/$(db)/documents/usuarios/$(request.auth.uid)/passes/$(curso);
+      return exists(passe) && vagaVale(get(/databases/$(db)/documents/vagas/$(get(passe).data.vaga)).data, curso);
+    }
+    function vagaVale(v, curso) {
+      return v.aluno == request.auth.uid && v.curso == curso && v.ate > request.time;
     }
     // Assinatura cancelada continua valendo até o fim do período já pago.
     function assinaturaValida(a) {
@@ -123,6 +132,7 @@ service cloud.firestore {
     //  - convites/{codigo} vale 48 horas e some quando é usado.
     //  - vinculos/{responsavel}_{aluno} fica 'pendente' até o aluno confirmar; qualquer um dos dois encerra.
     //  - o responsável lê só o boletim, nunca as respostas nem a conta.
+    //  - com tipo 'plano', as contas só dividem o plano: ninguém vê o desempenho de ninguém.
     function emailConferido() { return request.auth.token.email_verified == true; }
     match /convites/{codigo} {
       function conviteOk() {
@@ -130,8 +140,8 @@ service cloud.firestore {
         return codigo.matches('[A-Z2-9]{12}') && c.de == request.auth.uid && c.criadoEm == request.time
           && c.nome is string && c.nome.size() >= 1 && c.nome.size() <= 80
           && ((c.papel == 'aluno' && c.keys().hasOnly(['de', 'papel', 'nome', 'criadoEm']))
-            || (c.papel == 'responsavel' && c.keys().hasOnly(['de', 'papel', 'nome', 'criadoEm', 'email', 'declarou'])
-                && c.declarou == true && emailConferido() && c.email == request.auth.token.email));
+            || (c.papel == 'responsavel' && c.keys().hasOnly(['de', 'papel', 'nome', 'criadoEm', 'email', 'declarou', 'tipo'])
+                && ((c.get('tipo', '') == '' && c.get('declarou', false) == true) || c.get('tipo', '') == 'plano') && emailConferido() && c.email == request.auth.token.email));
       }
       allow get: if logado() && (resource == null || resource.data.de == request.auth.uid
         || request.time < resource.data.criadoEm + duration.value(48, 'h'));
@@ -144,7 +154,8 @@ service cloud.firestore {
         let v = request.resource.data;
         let onde = /databases/$(db)/documents/convites/$(v.convite);
         let c = get(onde).data;
-        return v.keys().hasOnly(['responsavel', 'aluno', 'nomeResponsavel', 'emailResponsavel', 'nomeAluno', 'status', 'convite', 'criadoEm'])
+        return v.keys().hasOnly(['responsavel', 'aluno', 'nomeResponsavel', 'emailResponsavel', 'nomeAluno', 'status', 'convite', 'criadoEm', 'tipo'])
+          && v.get('tipo', '') == c.get('tipo', '')
           && id == v.responsavel + '_' + v.aluno && v.responsavel != v.aluno
           && v.criadoEm == request.time && request.time < c.criadoEm + duration.value(48, 'h')
           && !existsAfter(onde)
@@ -170,11 +181,43 @@ service cloud.firestore {
       }
       function acompanha() {
         let v = /databases/$(db)/documents/vinculos/$(request.auth.uid + '_' + uid);
-        return exists(v) && get(v).data.status == 'ativo';
+        return exists(v) && get(v).data.status == 'ativo' && get(v).data.get('tipo', '') != 'plano';
       }
       allow read: if logado() && (request.auth.uid == uid || acompanha());
       allow create, update: if logado() && request.auth.uid == uid && boletimOk() && exists(/databases/$(db)/documents/cursos/$(curso));
       allow delete: if logado() && request.auth.uid == uid;
+    }
+
+    match /usuarios/{uid}/passes/{curso} {
+      allow read, delete: if logado() && request.auth.uid == uid;
+      allow create, update: if logado() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['vaga'])
+        && request.resource.data.vaga is string && request.resource.data.vaga.matches('[A-Za-z0-9]+_[0-9]+');
+    }
+
+    // Vagas do plano. Quem paga escolhe a pessoa e o curso; a troca só abre depois de 30 dias.
+    match /vagas/{id} {
+      function plano() { return get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data.assinatura; }
+      function daCasa(aluno) {
+        let v = /databases/$(db)/documents/vinculos/$(request.auth.uid + '_' + aluno);
+        return aluno == request.auth.uid || (exists(v) && get(v).data.status == 'ativo');
+      }
+      function doPlano() {
+        let v = request.resource.data;
+        let p = plano();
+        return v.pagador == request.auth.uid && id == v.pagador + '_' + string(v.n)
+          && v.n is int && v.n >= 1 && v.n <= p.vagas && v.ate == p.ate && v.ate > request.time;
+      }
+      function escolha() {
+        let v = request.resource.data;
+        return v.keys().hasOnly(['pagador', 'nomePagador', 'n', 'aluno', 'nomeAluno', 'curso', 'desde', 'ate'])
+          && v.desde == request.time && daCasa(v.aluno) && (v.aluno == request.auth.uid || plano().get('pessoas', 1) > 1) && noPlano(v.curso)
+          && v.nomePagador is string && v.nomePagador.size() <= 80 && v.nomeAluno is string && v.nomeAluno.size() <= 80;
+      }
+      allow read: if logado() && (resource.data.pagador == request.auth.uid || resource.data.aluno == request.auth.uid);
+      allow create: if logado() && doPlano() && escolha();
+      allow update: if logado() && doPlano() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ate'])
+        || (escolha() && request.time > resource.data.desde + duration.value(30, 'd')));
+      allow read, write: if admin();
     }
 
     match /acessos/{uid} {
@@ -194,7 +237,8 @@ service cloud.firestore {
           && id == p.uid + '_' + p.tipo + '_' + p.item
           && (
             (p.tipo in ['curso', 'aviso'] && exists(/databases/$(db)/documents/cursos/$(p.item)))
-            || (p.tipo in ['plano', 'cancelar'] && p.item in ['mensal', 'anual'])
+            || (p.tipo == 'plano' && get(/databases/$(db)/documents/config/planos).data.itens[p.item].ativo == true)
+            || (p.tipo == 'cancelar' && get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data.assinatura.plano == p.item)
           );
       }
       allow read: if logado() && resource.data.uid == request.auth.uid;

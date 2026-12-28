@@ -1,4 +1,7 @@
-// Desenhos em pixel: uma letra por pixel, ponto é transparente.
+// Desenhos em pixel: uma letra por pixel, ponto é transparente. No visual profissional, quem desenha é pro.js.
+import { desenhoPro, capaPro, cenaPro } from './pro.js';
+
+const ehPro = () => document.documentElement.dataset.tema === 'pro';
 const COR = { k: '#2c1838', w: '#ffffff', y: '#ffcb2e', o: '#e09f12', r: '#d81e5b', p: '#ff6f9c', b: '#1f5fbf', l: '#9fdcff', g: '#5fb548', v: '#38802c', d: '#b9b0c2', n: '#0b1a12', m: '#3dff8b', q: '#17452c' };
 const ART = {
   bloco: '..kkkkkkkkkk..|.kyyyyyyyyyyk.|kywwyyyyyyyyok|kywyyyyyyyyyok|kyykkyyyykkyok|kyykwyyyykwyok|kyykkyyyykkyok|kyyyyyyyyyyyok|kyppykkkkyppok|kyyyyykkyyyyok|kyyyyyyyyyyook|.koooooooooook|..kkkkkkkkkkk.|...kk....kk...|..kkk...kkk...',
@@ -16,12 +19,13 @@ const cada = (nome, f) => ART[nome].split('|').forEach((l, y) => [...l].forEach(
 function trilhas(nome, dx = 0, dy = 0) {
   return ART[nome].split('|').map((l, y) => { let h = ''; for (let x = 0; x < l.length;) { let n = 1; while (l[x + n] === l[x]) n++; if (l[x] !== '.') h += `<path fill="${COR[l[x]]}" d="M${x + dx} ${y + dy}h${n}v1h-${n}z"/>`; x += n; } return h; }).join('');
 }
-export const desenho = nome => { const l = ART[nome].split('|'); return `<svg viewBox="0 0 ${Math.max(...l.map(x => x.length))} ${l.length}" shape-rendering="crispEdges" aria-hidden="true">${trilhas(nome)}</svg>`; };
+export const desenho = nome => { if (ehPro()) return desenhoPro(nome); const l = ART[nome].split('|'); return `<svg viewBox="0 0 ${Math.max(...l.map(x => x.length))} ${l.length}" shape-rendering="crispEdges" aria-hidden="true">${trilhas(nome)}</svg>`; };
 
 export const CORES = { amarelo: '#ffcb2e', rosa: '#d81e5b', azul: '#1f5fbf', roxo: '#2c1838', preto: '#07120c' };
 export const DESENHOS = { bandeira: 'Bandeira', planilha: 'Planilha', terminal: 'Terminal de código' };
 // Capa de curso sem imagem própria: 64 x 36 pixels, com o desenho no meio.
 export function capaPixel(cor, tema) {
+  if (ehPro()) return capaPro(cor, tema);
   const nome = DESENHOS[tema] ? tema : 'bandeira', fundo = CORES[cor] || CORES.azul, l = ART[nome].split('|');
   const x = Math.round((64 - Math.max(...l.map(t => t.length))) / 2), y = Math.round((36 - l.length) / 2), base = l.at(-1).replace(/\./g, '').length, hacker = tema === 'terminal';
   let atras = '';
@@ -31,6 +35,7 @@ export function capaPixel(cor, tema) {
 
 // Cena com degraus até a bandeira. Devolve pula(n), que leva o bloco ao degrau n (0 a 3).
 export function cena(cv, casa = 0) {
+  if (ehPro()) return cenaPro(cv, casa);
   const g = cv.getContext('2d'), calmo = matchMedia('(prefers-reduced-motion:reduce)'), fundo = document.createElement('canvas'), f = fundo.getContext('2d');
   let W, H, salto = null, quadro = 0, chao = [];
   const R = (c, cor, x, y, w, h) => { c.fillStyle = cor; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };

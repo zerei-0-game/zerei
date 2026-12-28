@@ -6,8 +6,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Cursos em formato de jogo. Escolha um tema, resolva missões e zere uma fase de cada vez.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232c1838'/%3E%3Cpath d='M9 8h14v4L14 20h9v4H9v-4l9-8H9z' fill='%23ffcb2e'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Nunito+Sans:wght@400;700;800&display=swap">
+<script src="js/tema.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600;700&family=Jersey+15&family=Nunito+Sans:wght@400;700;800&display=swap">
 <link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="tema-pro.css">
 </head>
 <body>
 <header class="topo"><div>
@@ -15,27 +17,28 @@
   <nav><a href="#cursos">Cursos</a><a href="#duvidas">Dúvidas</a><a href="entrar.html" id="entrar">Entrar</a></nav>
 </div></header>
 <main>
-<section class="heroi"><canvas class="cena" id="cena" role="img" aria-label="Fase em pixel art no fim da tarde, com um bloco amarelo que sobe degraus até uma bandeira"></canvas><div>
+<section class="heroi"><canvas class="cena" id="cena" role="img" aria-label="Paisagem de fim de tarde com um caminho até uma bandeira"></canvas><div>
   <div class="pilha">
     <h1 id="titulo">Aprenda jogando.
 Zere de verdade.</h1>
     <p id="subtitulo">Na Zerei, cada curso é um jogo. Você aprende resolvendo missões, e cada fase zerada libera a próxima.</p>
     <div class="linha"><a class="btn" href="#cursos">Ver os cursos</a><a class="btn claro" href="entrar.html?novo=1" id="criar">Criar conta grátis</a></div>
+    <button class="txt" id="tema" type="button"><span class="so-pixel">Prefiro um visual mais sério</span><span class="so-pro">Prefiro o visual pixelado, de jogo</span></button>
   </div>
   <div class="janela" id="fase" aria-live="polite"></div>
 </div></section>
 <section class="faixa sol" id="cursos"><div class="pilha meio">
-  <h2>Escolha seu próximo jogo</h2>
+  <h2><span class="so-pixel">Escolha seu próximo jogo</span><span class="so-pro">Escolha seu curso</span></h2>
   <div class="cartoes" id="lista"><p class="carrega">Carregando os cursos…</p></div>
   <div class="vem"><h3>Outros cursos vêm aí</h3><p>Com a conta grátis, os próximos aparecem na sua área.</p></div>
 </div></section>
 <section class="faixa azul"><div class="estilos">
-  <div class="pilha"><h2>O mesmo conteúdo, do seu jeito</h2><p>Cada curso tem dois visuais. Você diz sua faixa de idade, e ele escolhe um. Aqui, o de Excel. Dá para trocar quando quiser.</p></div>
+  <div class="pilha"><h2>O mesmo conteúdo, do seu jeito</h2><p>Cada curso tem dois visuais. Você diz sua faixa de idade, e ele escolhe um. Aqui, o de Excel. O site muda junto, e dá para trocar quando quiser.</p></div>
   <div class="telas"><figure><img src="img/excel-pixelado.webp" width="585" height="1170" loading="lazy" alt="Pergunta do curso de Excel no visual pixelado, com a personagem Dona Célia"><figcaption><b>Pixelado</b>Com personagens, até 17 anos.</figcaption></figure>
   <figure><img src="img/excel-profissional.webp" width="585" height="1170" loading="lazy" alt="A mesma pergunta no visual profissional"><figcaption><b>Profissional</b>Direto ao ponto, a partir de 18.</figcaption></figure></div>
 </div></section>
 <section class="faixa roxo"><div class="pilha meio">
-  <h2>Como se zera um curso</h2>
+  <h2><span class="so-pixel">Como se zera um curso</span><span class="so-pro">Como funciona</span></h2>
   <ol class="passos">
     <li><span data-d="cartucho"></span><h3>Escolha um tema</h3><p>Cada curso é um jogo completo, com desafios próprios.</p></li>
     <li><span data-d="bloco"></span><h3>Jogue as fases</h3><p>Errou? A pergunta continua na tela, e você tenta de novo até pegar o jeito.</p></li>
@@ -43,7 +46,7 @@ Zere de verdade.</h1>
   </ol>
 </div></section>
 <section class="faixa areia" id="planos" hidden><div class="pilha meio">
-  <h2>Ou libere tudo com a assinatura</h2><div class="planos" id="listaPlanos"></div>
+  <h2>Ou assine e divida com a família</h2><p>Você escolhe quantos cursos quer e quem vai fazer cada um. Cada pessoa usa a própria conta e tem o próprio progresso.</p><p id="fechado" hidden></p><div class="planos" id="listaPlanos"></div>
 </div></section>
 <section class="faixa sol" id="duvidas"><div class="pilha meio"><h2>Dúvidas</h2><div class="duvidas">
   <details open><summary>Preciso instalar alguma coisa?</summary><p>Não. Os cursos abrem no navegador, no celular ou no computador.</p></details>
@@ -53,7 +56,7 @@ Zere de verdade.</h1>
   <details><summary>Posso acompanhar meu filho?</summary><p>Sim. Em Família, dentro da sua área, você liga a sua conta à do aluno e vê os módulos feitos, as notas e o tempo de estudo. O aluno confirma antes.</p></details>
   <details><summary>O que quer dizer “em produção”?</summary><p>O curso ainda não está à venda. Entre na lista dele na sua área, e a Zerei avisa quando sair.</p></details>
 </div></div></section>
-<section class="faixa rosa"><div class="linha entre"><h2>Pronto para a fase 1?</h2><a class="btn claro" href="entrar.html?novo=1" id="criar2">Criar conta grátis</a></div></section>
+<section class="faixa rosa"><div class="linha entre"><h2><span class="so-pixel">Pronto para a fase 1?</span><span class="so-pro">Comece pelo primeiro módulo</span></h2><a class="btn claro" href="entrar.html?novo=1" id="criar2">Criar conta grátis</a></div></section>
 </main>
 <footer class="rodape"><div class="linha entre"><span>© 2026 Zerei. Aprenda jogando.</span><span class="linha"><a id="contato" hidden>Falar com a Zerei</a><a href="privacidade.html">Privacidade</a></span></div></footer>
 <script type="module" src="js/vitrine.js"></script>

@@ -1,12 +1,17 @@
-import { $, $$, esc, reais, ler, cursosDaVitrine, usuario, capa, preco, temPreco } from './base.js';
+import { $, $$, esc, ler, cursosDaVitrine, usuario, capa, preco } from './base.js';
 import { desenho } from './pixel.js';
 import { fase0 } from './fase0.js';
+import { usarTema } from './ajustes.js';
+import { planosAbertos, cartaoPlano, VENDAS } from './plano.js';
 
 fase0($('#fase'), $('#cena'));
 $$('[data-d]').forEach(e => e.innerHTML = desenho(e.dataset.d));
 
+$('#tema').onclick = () => { usarTema(document.documentElement.dataset.tema === 'pro' ? 'pixel' : 'pro'); location.reload(); };
+
 usuario.then(u => {
   if (!u) return;
+  $('#tema').hidden = true; // com conta, a escolha fica em Configurações
   $('#entrar').textContent = 'Minha área';
   $('#entrar').href = 'membros.html';
   for (const b of [$('#criar'), $('#criar2')]) { b.textContent = 'Ir para minha área'; b.href = 'membros.html'; }
@@ -21,13 +26,14 @@ ler('config', 'site').then(s => {
 cursosDaVitrine().then(cs => {
   $('#lista').innerHTML = cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
     <div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>
-    ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div></div></a>`).join('')
+    ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div>${c.status === 'em_breve' ? `<span class="fino">${VENDAS}</span>` : ''}</div></a>`).join('')
     || '<p>Os primeiros cursos estão chegando.</p>';
 }).catch(e => { console.error(e); $('#lista').innerHTML = '<p>Não deu para carregar os cursos. Atualize a página.</p>'; });
 
-ler('config', 'planos').then(p => {
-  const html = [['mensal', 'Mensal', 'por mês'], ['anual', 'Anual', 'por ano']].filter(([k]) => p?.[k]?.ativo && temPreco(p[k].preco))
-    .map(([k, n, per]) => `<div class="plano"><h3>${n}</h3><b class="valor">${reais(p[k].preco)}</b><span>${per}</span><p>${esc(p[k].texto || 'Todos os cursos do plano liberados enquanto a assinatura estiver ativa.')}</p><a class="btn" href="membros.html#assinatura">Assinar</a></div>`).join('');
+Promise.all([ler('config', 'planos'), ler('config', 'site')]).then(([p, s]) => {
+  const html = planosAbertos(p).map(x => cartaoPlano(x, s?.vendas ? '<a class="btn" href="membros.html#assinatura">Assinar</a>' : '')).join('');
   $('#listaPlanos').innerHTML = html;
   $('#planos').hidden = !html;
+  $('#fechado').hidden = !!s?.vendas;
+  $('#fechado').textContent = VENDAS + ' Estes são os preços previstos. Com a conta grátis, você entra na lista de cada curso.';
 }).catch(console.error);

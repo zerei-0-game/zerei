@@ -5,7 +5,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import assert from 'node:assert/strict';
 
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 const srv = createServer(async (q, r) => {
   const p = new URL(q.url, 'http://x').pathname;
   try { const f = await readFile('.' + (p === '/' ? '/index.html' : p)); r.setHeader('content-type', TIPOS[extname(p)] || 'text/html'); r.end(f); } catch { r.statusCode = 404; r.end(); }
@@ -26,12 +26,13 @@ const pessoa = async (largura = 1200) => {
 };
 const foto = (p, n) => p.screenshot({ path: `${FOTOS}/${n}.jpg`, type: 'jpeg', quality: 80, fullPage: true });
 const semRolagem = async (p, n) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral em ' + n);
-const criar = async (p, nome, email) => {
+const criar = async (p, nome, email, idade = '18 anos ou mais') => {
   await p.goto(B + 'entrar.html?novo=1');
   await p.fill('#nome', nome); await p.fill('#email', email); await p.fill('#senha', 'teste-123');
   await p.click('#olho'); assert.equal(await p.getAttribute('#senha', 'type'), 'text'); await foto(p, 'entrar');
   await p.click('#olho'); assert.equal(await p.getAttribute('#senha', 'type'), 'password');
-  await p.click('#enviar'); await p.waitForURL(/membros/); await p.waitForSelector('h1');
+  await p.click('#enviar'); await p.waitForURL(/membros/); await p.waitForSelector('text=Quantos anos você tem?'); await p.screenshot({ path: FOTOS + '/idade.png' }); await p.click(`dialog >> text=${idade}`); await p.waitForSelector('h1');
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.tema), idade.startsWith('18') ? 'pro' : 'pixel');
 };
 const toast = async (p, t) => { await p.waitForFunction(x => document.querySelector('#aviso')?.textContent.includes(x), t); await p.evaluate(() => document.querySelector('#aviso').textContent = ''); };
 
@@ -55,7 +56,7 @@ try {
   await adm.check('.modulo[data-i="0"] [data-c=gratis]');
   // Envio em lote: troca o módulo 2 e cria o 3, com um jogo que salva progresso
   const ops = JSON.stringify([{ id: 'visual', titulo: 'Visual da planilha', texto: 'Escolha como a planilha aparece.', padrao: 'zerei', itens: [{ v: 'zerei', t: 'Estilo Zerei' }, { v: 'excel', t: 'Parecido com o Excel' }] }]).replaceAll('"', '&quot;');
-  const jogo = n => `<!doctype html><meta name="zerei:titulo" content="Módulo ${n}: Fase ${n}"><meta name="zerei:opcoes" content="${ops}"><h1 id="x"></h1><p id="k"></p><button id="tr" onclick="manda({ tipo: 'configurar', curso: { visual: 'zerei', invalido: 1 } })">trocar</button><button id="b">zerar</button><script>
+  const jogo = n => `<!doctype html>${n === 2 ? '<meta name="zerei:teste" content="1">' : ''}<meta name="zerei:titulo" content="Módulo ${n}: Fase ${n}"><meta name="zerei:opcoes" content="${ops}"><h1 id="x"></h1><p id="k"></p><button id="tr" onclick="manda({ tipo: 'configurar', curso: { visual: 'zerei', invalido: 1 } })">trocar</button><button id="b">zerar</button><button id="lib" onclick="manda({ tipo: 'salvar', dados: d, comum: { t: 0 }, resumo: { feitas: 0, total: 4, liberado: true } })">passar</button><script>
     const manda = m => parent.postMessage({ zerei: 1, ...m }, '*'); let d = { n: 0 };
     onmessage = e => { if (e.data.config) k.textContent = JSON.stringify(e.data.config); if (e.data.tipo === 'estado') { d = e.data.dados || d; x.textContent = 'oi ' + e.data.nome + ', vezes ' + d.n + ', comum ' + (e.data.comum?.t || 0); } };
     b.onclick = () => { d.n++; manda({ tipo: 'salvar', dados: d, comum: { t: ${n} }, resumo: { feitas: 4, total: 4, estrelas: 3, concluido: true, nota: 9${n} } }); };
@@ -70,15 +71,20 @@ try {
   await foto(adm, 'admin-curso');
   await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
   await adm.click('#abas a[href="#site"]'); await adm.waitForSelector('#fs');
-  await adm.fill('[name=mensal_preco]', '39,90'); await adm.check('[name=mensal_ativo]');
-  await adm.fill('[name=anual_preco]', '297'); await adm.check('[name=anual_ativo]');
-  await adm.click('#fs .btn'); await toast(adm, 'Site atualizado');
+  const pl = (id, k) => `[data-id=${id}] [data-k=${k}]`;
+  await adm.fill(pl('cursos-2', 'preco'), '39,90'); await adm.check(pl('cursos-2', 'ativo')); await adm.fill(pl('familia', 'preco'), '69,90'); await adm.check(pl('familia', 'ativo'));
+  await adm.click('#maisPlano'); await adm.fill('.plano-ed:last-child [data-k=nome]', 'Tudo'); await adm.fill('.plano-ed:last-child [data-k=cursos]', '0'); await adm.fill('.plano-ed:last-child [data-k=preco]', '99'); await adm.check('.plano-ed:last-child [data-k=ativo]');
+  await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado'); await foto(adm, 'admin-site');
+  // Com as vendas fechadas, o preço aparece com o aviso e sem botão
+  const w = await pessoa(); await w.goto(B); await w.waitForSelector('#planos:not([hidden])'); await w.waitForSelector('text=As vendas ainda não abriram'); assert.equal(await w.locator('#listaPlanos .btn').count(), 0); assert.equal(await w.locator('#listaPlanos .plano').count(), 3);
+  await w.click('#tema'); await w.waitForSelector('html[data-tema=pro]'); await w.waitForSelector('.curso h3'); await w.waitForTimeout(500); await foto(w, 'vitrine-pro'); await w.setViewportSize({ width: 390, height: 850 }); await w.waitForTimeout(300); await foto(w, 'vitrine-pro-celular'); await semRolagem(w, 'vitrine profissional'); await w.click('#tema'); await w.waitForSelector('html[data-tema=pixel]');
+  await adm.reload(); await adm.check('[name=vendas]'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado');
 
   // Visitante
   const v = await pessoa();
   await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
-  for (const t of ['70', '4']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=3 horas'); await v.waitForSelector('text=Ainda não'); await v.click('text=10 segundos'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await foto(v, 'vitrine');
+  for (const t of ['70', '4']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=3 horas'); await v.waitForSelector('text=Ainda não'); await v.click('text=10 segundos'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await v.waitForSelector('#listaPlanos .btn'); await foto(v, 'vitrine');
   await v.setViewportSize({ width: 980, height: 700 });
   assert.ok(await v.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return r('.curso .capa').right <= r('.curso .corpo').left + 1; }), 'capa por cima do texto');
   await v.locator('.curso').screenshot({ path: FOTOS + '/cartao.png' });
@@ -87,18 +93,18 @@ try {
 
   // Aluno
   const al = await pessoa(390);
-  await criar(al, 'Ana Lima', 'ana@teste.com');
+  await criar(al, 'Ana Lima', 'ana@teste.com', '12 a 17 anos');
   await al.waitForSelector('text=Sua estante ainda está vazia'); await foto(al, 'aluno-vazio'); await semRolagem(al, 'meus cursos');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.reload();
-  await al.waitForSelector('text=Jogar grátis'); await foto(al, 'aluno-curso'); await semRolagem(al, 'curso');
-  await al.click('text=Jogar grátis'); await al.waitForSelector('text=Quantos anos você tem?'); await al.screenshot({ path: FOTOS + '/idade.png' }); await al.click('dialog >> text=12 a 17 anos');
+  await al.waitForSelector('a.no'); await foto(al, 'aluno-curso'); await semRolagem(al, 'curso');
+  await al.click('a.no');
   await al.frameLocator('iframe').locator('text=fase rodando').waitFor();
   const m2 = await al.evaluate(async () => { const b = await import('./js/base.js'); const c = await b.ler('cursos', 'excel-do-zero-ao-avancado'); try { await b.ler('cursos', c.id, 'conteudo', c.modulos[1].id); return 'abriu'; } catch (e) { return e.code; } });
   assert.equal(m2, 'permission-denied');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado');
   await al.click('#pede'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
   await al.goto(B + 'membros.html#assinatura');
-  await al.click('[data-plano=mensal]'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
+  const tudo = await al.evaluate(async () => Object.entries((await (await import('./js/base.js')).ler('config', 'planos')).itens).find(([, x]) => x.nome === 'Tudo')[0]); await al.click(`[data-plano=${tudo}]`); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
 
   // Admin libera
   await adm.goto(B + 'admin.html#pedidos'); await adm.waitForSelector('[data-sim]'); await foto(adm, 'admin-pedidos');
@@ -110,8 +116,15 @@ try {
   // Aluno agora tem tudo, cancela e continua com acesso
   await al.goto(B + 'membros.html#cursos'); await al.reload();
   await al.waitForSelector('text=Seu para sempre'); await foto(al, 'aluno-cursos');
-  await al.click('text=Ver os módulos'); await al.waitForSelector('.caminho'); assert.equal(await al.locator('a.no').count(), 1); await al.click('.no.fechado'); await toast(al, 'para abrir esta fase'); await foto(al, 'caminho'); await semRolagem(al, 'caminho'); await al.click('[data-modo=lista]'); await al.waitForSelector('.lista'); await al.click('.lista li:nth-child(2) >> text=Jogar');
+  await al.click('text=Ver os módulos'); await al.waitForSelector('.caminho'); assert.equal(await al.locator('a.no:not(.fechado)').count(), 1); assert.equal(await al.locator('a.no.fechado').count(), 1); await al.click('button.no.fechado'); await toast(al, 'para abrir esta fase'); await foto(al, 'caminho'); await semRolagem(al, 'caminho'); await al.click('[data-modo=lista]'); await al.waitForSelector('.lista');
   const q = al.frameLocator('iframe'), voltar = () => al.click('.jogo a');
+  // Aluno comum: o 2 está fechado e tem teste; o 3 ainda não tem teste, então nem pelo endereço
+  assert.equal(await al.locator('.lista li:nth-child(3) .btn').count(), 0); assert.equal(await al.locator('#rev').count(), 0);
+  const ids = await al.evaluate(async () => (await (await import('./js/base.js')).ler('cursos', 'excel-do-zero-ao-avancado')).modulos.map(m => m.id));
+  await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado/' + ids[2]); await al.waitForSelector('text=Este módulo ainda está fechado');
+  await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await foto(al, 'lista-travada');
+  await al.click('.lista li:nth-child(2) >> text=Já sei: fazer o teste'); await q.locator('#lib').click(); await al.waitForSelector('#salvo:text-is("Salvo")'); await voltar(); await al.waitForSelector('.lista li:nth-child(2) >> text=Jogar'); assert.equal(await al.locator('.lista li:nth-child(3) .btn').count(), 0);
+  await al.click('.lista li:nth-child(2) >> text=Jogar');
   await q.locator('text=oi Ana, vezes 0, comum 0').waitFor(); await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")');
   await q.locator('#b').click(); await voltar(); await al.waitForSelector('.lista li:nth-child(2):has-text("Zerado, nota 92")'); await foto(al, 'aluno-progresso'); await semRolagem(al, 'progresso');
   await al.click('.lista li:nth-child(2) .btn'); await q.locator('text=oi Ana, vezes 2, comum 2').waitFor(); await voltar();
@@ -137,7 +150,7 @@ try {
   await al.goto(B + 'membros.html#cursos'); await al.waitForSelector('text=3 de 3 módulos zerados'); await foto(al, 'aluno-cursos-progresso');
   await al.goto(B + 'membros.html#assinatura'); await al.click('#cancela'); await al.click('dialog [value=sim]');
   await al.waitForSelector('text=Cancelamento pedido'); await foto(al, 'aluno-assinatura'); await semRolagem(al, 'assinatura');
-  await al.goto(B + 'membros.html#ajustes'); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao:nth-child(1) label:nth-child(2) input')); assert.ok(await al.isChecked('.opcao:nth-child(3) label:nth-child(2) input')); await foto(al, 'ajustes'); await al.screenshot({ path: FOTOS + '/topo.png' }); assert.ok(await al.evaluate(() => [...document.querySelectorAll('.topo a, .topo button')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'menu apertado'); await semRolagem(al, 'ajustes');
+  await al.goto(B + 'membros.html#ajustes'); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao:nth-child(1) label:nth-child(2) input')); assert.ok(await al.isChecked('.opcao:nth-child(4) label:nth-child(2) input')); await foto(al, 'ajustes'); await al.click('label:has-text("Profissional")'); await al.waitForSelector('html[data-tema=pro]'); await toast(al, 'Configuração salva'); await foto(al, 'ajustes-pro'); await al.click('.opcao:nth-child(2) label:has-text("Automático")'); await al.waitForSelector('html[data-tema=pixel]'); await toast(al, 'Configuração salva'); await al.screenshot({ path: FOTOS + '/topo.png' }); assert.ok(await al.evaluate(() => [...document.querySelectorAll('.topo a, .topo button')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'menu apertado'); await semRolagem(al, 'ajustes');
   await al.click('.guias a:nth-child(2)'); await al.click('label:has-text("Parecido com o Excel")'); await toast(al, 'Configuração salva'); await al.reload(); await al.waitForSelector('.opcao'); assert.ok(await al.isChecked('.opcao label:nth-child(2) input')); await foto(al, 'ajustes-curso');
   await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo'); await foto(al, 'conta'); await semRolagem(al, 'conta');
   // O admin não aparece no menu de ninguém; o atalho fica em Conta, só para quem é admin
@@ -156,13 +169,27 @@ try {
   await q.locator('#b').click(); await al.waitForSelector('#salvo:text-is("Salvo")'); await voltar(); await al.waitForSelector('.lista');
   await pai.reload(); await pai.waitForSelector('text=3 de 3 módulos zerados'); await foto(pai, 'familia-pai'); await pai.click('text=Ver o desempenho'); await pai.waitForSelector('text=Nota 92'); await foto(pai, 'desempenho');
   await pai.setViewportSize({ width: 390, height: 850 }); await foto(pai, 'desempenho-celular'); await semRolagem(pai, 'desempenho');
-  await al.goto(B + 'membros.html#familia'); await al.click('text=Parar'); await al.click('dialog [value=sim]'); await toast(al, 'acompanhamento parou');
+  await al.goto(B + 'membros.html#familia'); await al.click('[data-fim]'); await al.click('dialog [value=sim]'); await toast(al, 'acompanhamento parou');
   await pai.goto(B + 'membros.html#familia'); await pai.waitForSelector('text=Acompanhe os estudos em família'); assert.equal(await pai.locator('text=Ver o desempenho').count(), 0);
   // Agora o aluno chama, o responsável aceita e o aluno confirma
   await al.waitForSelector('text=Acompanhe os estudos'); await al.click('#faluno .btn'); await al.waitForSelector('#dconv[open]'); const cod2 = (await al.textContent('.codigo')).trim().replaceAll('-', ''); await al.click('#dconv >> text=Fechar');
   await pai.goto(B + 'membros.html#familia/convite/' + cod2); await pai.check('#fac input'); await pai.click('#fac .btn'); await pai.waitForSelector('text=Falta Ana');
   await al.goto(B + 'membros.html#cursos'); await al.reload(); await al.click('text=Ver quem é'); await al.waitForSelector('text=pai@teste.com'); await foto(al, 'familia-pendente'); await al.click('[data-sim]'); await al.waitForSelector('text=Quem acompanha você');
   await pai.reload(); await pai.waitForSelector('text=Ver o desempenho'); await semRolagem(pai, 'família');
+  // Plano família: o pai assina, dá o Excel à Ana e a um adulto, e cada um entra na própria conta
+  await pai.setViewportSize({ width: 1200, height: 850 }); await pai.goto(B + 'membros.html#assinatura'); await pai.click('[data-plano=familia]'); await pai.click('dialog [value=sim]'); await toast(pai, 'Pedido registrado');
+  await adm.setViewportSize({ width: 1200, height: 850 }); await adm.goto(B + 'admin.html#pedidos'); await adm.click('li:has-text("pai@") [data-sim]'); await toast(adm, 'Acesso liberado');
+  const rui = await pessoa(390); await criar(rui, 'Rui Lima', 'rui@teste.com');
+  await pai.goto(B + 'membros.html#familia'); await pai.reload(); await pai.click('#fplano .btn'); await pai.waitForSelector('#dconv[open]'); const cod3 = (await pai.textContent('.codigo')).trim().replaceAll('-', ''); await pai.click('#dconv >> text=Fechar');
+  await rui.goto(B + 'membros.html#familia/convite/' + cod3); await rui.waitForSelector('text=quer dividir o plano com você'); await foto(rui, 'convite-plano'); await rui.click('text=Aceitar'); await rui.waitForSelector('text=Divide o plano com você'); await semRolagem(rui, 'família adulto');
+  await pai.goto(B + 'membros.html#assinatura'); await pai.reload(); await pai.waitForSelector('text=Quem faz cada curso');
+  const da = async (n, quem) => { await pai.selectOption(`form[data-n="${n}"] [name=p]`, { label: quem }); await pai.click(`form[data-n="${n}"] .btn`); await pai.click('dialog [value=sim]'); await toast(pai, 'Curso liberado'); await pai.waitForSelector(`.vagas article:nth-child(${n}):has-text("Dá para trocar")`); };
+  await da(1, 'Eu'); await da(2, 'Rui Lima'); await foto(pai, 'vagas'); await pai.setViewportSize({ width: 390, height: 850 }); await foto(pai, 'vagas-celular'); await semRolagem(pai, 'vagas'); await pai.setViewportSize({ width: 1200, height: 850 });
+  await rui.goto(B + 'membros.html#cursos'); await rui.reload(); await rui.waitForSelector('text=Plano de Paulo Lima'); await foto(rui, 'membro-pro'); await rui.click('text=Começar'); await rui.frameLocator('iframe').locator('text=oi Rui, vezes 0').waitFor();
+  await pai.goto(B + 'membros.html#familia'); await pai.waitForSelector('text=O desempenho não aparece'); await foto(pai, 'familia-plano'); await pai.goto(B + 'membros.html#cursos'); await pai.waitForSelector('text=Pela assinatura'); await foto(pai, 'cursos-pro');
+  await pai.click('text=Ver os módulos'); await pai.waitForSelector('.lista'); await foto(pai, 'curso-pro'); await pai.click('[data-modo=caminho]'); await pai.waitForSelector('.caminho'); await foto(pai, 'caminho-pro'); await pai.setViewportSize({ width: 390, height: 850 }); await foto(pai, 'caminho-pro-celular'); await semRolagem(pai, 'caminho profissional');
+  // O admin abre tudo só quando pede
+  await adm.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await adm.waitForSelector('#rev'); assert.equal(await adm.locator('.lista .btn').count(), 2); await adm.check('#rev'); await adm.waitForFunction(() => document.querySelectorAll('.lista .btn').length === 3);
   for (const h of ['cursos', 'alunos', 'pedidos', 'site', 'curso/excel-do-zero-ao-avancado']) { await adm.setViewportSize({ width: 390, height: 850 }); await adm.goto(B + 'admin.html#' + h); await adm.waitForTimeout(500); await semRolagem(adm, 'admin ' + h); }
   assert.deepEqual(erros, []);
   console.log('FLUXO OK');

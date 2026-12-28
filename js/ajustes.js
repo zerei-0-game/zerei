@@ -3,11 +3,21 @@
 import { $, $$, esc, fb, db, ler, acao, aviso } from './base.js';
 
 export const GERAIS = [
-  { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do curso, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
+  { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do site e dos cursos, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
+  { id: 'tema', titulo: 'Visual do site', texto: 'No automático, quem tem até 17 anos vê o pixelado, e quem tem 18 ou mais vê o profissional.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático, pela idade' }, { v: 'pixel', t: 'Pixelado' }, { v: 'pro', t: 'Profissional' }] },
   { id: 'letra', titulo: 'Tamanho da letra nos jogos', padrao: 'normal', itens: [{ v: 'normal', t: 'Normal' }, { v: 'grande', t: 'Grande' }] },
   { id: 'animacoes', titulo: 'Animações nos jogos', padrao: true, itens: [{ v: true, t: 'Ligadas' }, { v: false, t: 'Desligadas' }] },
   { id: 'modulos', titulo: 'Como ver os módulos', texto: 'No automático, quem tem até 17 anos vê o caminho, e quem tem 18 ou mais vê a lista.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático' }, { v: 'caminho', t: 'Caminho' }, { v: 'lista', t: 'Lista' }] }
 ];
+// Guarda no aparelho para js/tema.js aplicar já na abertura. Sem idade respondida, fica como está.
+export function usarTema(v) {
+  document.documentElement.dataset.tema = v;
+  try { localStorage.setItem('zerei:tema', v); } catch {}
+}
+export function aplicarTema(geral, semIdade) {
+  if (geral.tema === 'auto' && semIdade) return;
+  usarTema(geral.tema === 'auto' ? (geral.idade === 'adulto' ? 'pro' : 'pixel') : geral.tema);
+}
 // Só vale o que está na lista de opções; o resto cai no padrão.
 export const completar = (opcoes, v) => Object.fromEntries((opcoes || []).map(o => [o.id, o.itens.some(i => i.v === v?.[o.id]) ? v[o.id] : o.padrao]));
 
@@ -42,10 +52,11 @@ export function desenhar(el, u, id, opcoes, valores, mudou) {
   el.onchange = e => {
     const n = +e.target.name.slice(1), o = opcoes[n], antes = valores[o.id];
     valores[o.id] = o.itens[+e.target.value].v;
+    if (id === 'geral') aplicarTema(valores);
     mudou?.(valores);
     fila = fila.then(() => acao(null, async () => {
       try { await salvarAjustes(u, id, opcoes, valores); if (!mudou) aviso('Configuração salva.'); }
-      catch (x) { valores[o.id] = antes; el.innerHTML = campos(opcoes, valores); mudou?.(valores); throw x; }
+      catch (x) { valores[o.id] = antes; if (id === 'geral') aplicarTema(valores); el.innerHTML = campos(opcoes, valores); mudou?.(valores); throw x; }
     }));
   };
 }
@@ -80,6 +91,8 @@ export function perguntarIdade(u, cfg) {
       d.remove();
       if (d.returnValue !== '') {
         cfg.geral.idade = o.itens[+d.returnValue].v;
+        cfg.semIdade = false;
+        aplicarTema(cfg.geral);
         await acao(null, () => salvarAjustes(u, 'geral', GERAIS, cfg.geral));
       }
       ok();

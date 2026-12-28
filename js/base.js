@@ -96,6 +96,5 @@ export function capa(c) {
   return capaPixel(c.cor, c.desenho);
 }
 export function preco(c) {
-  if (c.status === 'em_breve') return 'Em produção';
-  return temPreco(c.preco) ? reais(c.preco) : 'Preço em definição';
+  return temPreco(c.preco) ? reais(c.preco) : c.status === 'em_breve' ? 'Em produção' : 'Preço em definição';
 }

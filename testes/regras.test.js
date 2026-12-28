@@ -21,6 +21,7 @@ beforeEach(async () => {
     for (const c of ['excel', 'avulso', 'segredo']) await p(`cursos/${c}/conteudo/m1`, { html: 'x' });
     await p('cursos/excel/conteudo/amostra', { html: 'x', gratis: true });
     await p('cursos/segredo/conteudo/amostra', { html: 'x', gratis: true });
+    await p('config/planos', { itens: { dois: { ativo: true }, velho: { ativo: false } } });
     await p('usuarios/ana', { nome: 'Ana', email: 'ana@teste.com', criadoEm: passado });
     await p('usuarios/beto', { nome: 'Beto', email: 'beto@teste.com', criadoEm: passado });
     await p('acessos/comprou', { cursos: { avulso: { origem: 'compra' } } });
@@ -199,4 +200,65 @@ test('supervisão: convite, confirmação do aluno, boletim e fim', async () => 
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'convites', C), cp({ criadoEm: Timestamp.fromMillis(Date.now() - 3 * 864e5) })));
   await assertFails(getDoc(doc(ana, 'convites', C)));
   await assertFails(vinc(ana, 'pai_ana', {}, C));
+});
+test('planos: só pede plano aberto e só cancela o próprio', async () => {
+  const p = (u, tipo, item) => setDoc(doc(como(u), `pedidos/${u}_${tipo}_${item}`), { uid: u, email: u + '@teste.com', tipo, item, status: 'novo', criadoEm: serverTimestamp() });
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'acessos/pai'), { assinatura: { plano: 'dois', ate: futuro } }));
+  await assertSucceeds(p('ana', 'plano', 'dois'));
+  await assertFails(p('ana', 'plano', 'velho'));
+  await assertFails(p('ana', 'plano', 'nada'));
+  await assertFails(p('ana', 'cancelar', 'dois'));
+  await assertSucceeds(p('pai', 'cancelar', 'dois'));
+});
+test('vagas: quem paga dá o curso, só para a família, dentro do plano e do prazo', async () => {
+  const poe = f => env.withSecurityRulesDisabled(c => f((id, d) => setDoc(doc(c.firestore(), id), d)));
+  const plano = x => poe(p => p('acessos/pai', { assinatura: { plano: 'dois', vagas: 2, pessoas: 4, ate: futuro, ...x } }));
+  await plano(); await poe(p => p('vinculos/pai_ana', { responsavel: 'pai', aluno: 'ana', status: 'ativo', tipo: 'plano' })); await poe(p => p('vinculos/pai_beto', { responsavel: 'pai', aluno: 'beto', status: 'pendente' }));
+  const vaga = (n, x, u = 'pai') => setDoc(doc(como(u), 'vagas/pai_' + n), { pagador: 'pai', nomePagador: 'Paulo', n, aluno: 'ana', nomeAluno: 'Ana', curso: 'excel', desde: serverTimestamp(), ate: futuro, ...x });
+  const passe = (u, v, c = 'excel') => setDoc(doc(como(u), `usuarios/${u}/passes/${c}`), { vaga: v }), abre = u => le(u, 'cursos/excel/conteudo/m1');
+  await assertFails(abre('ana'));
+  await assertFails(abre('pai'));                                // plano com vagas não abre nada sem escolher
+  await assertFails(vaga(3));                                    // passa do plano
+  await assertFails(vaga(0));
+  await assertFails(vaga(1, { aluno: 'beto' }));                 // ainda não confirmou
+  await assertFails(vaga(1, { aluno: 'comprou' }));              // não é da família
+  await assertFails(vaga(1, { curso: 'avulso' }));               // fora do plano
+  await assertFails(vaga(1, { ate: Timestamp.fromMillis(Date.now() + 9e10) }));
+  await assertFails(vaga(1, { desde: passado }));
+  await assertFails(vaga(1, {}, 'ana'));
+  await assertSucceeds(vaga(1));
+  await assertFails(abre('ana'));                                // falta o passe
+  await assertSucceeds(passe('ana', 'pai_1'));
+  await assertSucceeds(abre('ana'));
+  await assertSucceeds(passe('beto', 'pai_1'));                  // apontar para a vaga dos outros não abre
+  await assertFails(abre('beto'));
+  await assertSucceeds(passe('ana', 'pai_1', 'avulso'));
+  await assertFails(le('ana', 'cursos/avulso/conteudo/m1'));
+  await assertFails(setDoc(doc(como('beto'), 'usuarios/ana/passes/excel'), { vaga: 'x_1' }));
+  await assertSucceeds(vaga(2, { aluno: 'pai', nomeAluno: 'Paulo' }));  // o mesmo curso para outra pessoa
+  await assertSucceeds(passe('pai', 'pai_2')); await assertSucceeds(abre('pai'));
+  await assertFails(vaga(2, { aluno: 'ana' }));                  // troca antes de 30 dias
+  { const f = como('pai'); await assertFails(writeBatch(f).delete(doc(f, 'vagas/pai_2')).commit()); }
+  await poe(p => p('vagas/pai_2', { pagador: 'pai', nomePagador: 'Paulo', n: 2, aluno: 'pai', nomeAluno: 'Paulo', curso: 'excel', desde: Timestamp.fromMillis(Date.now() - 31 * 864e5), ate: futuro }));
+  await assertSucceeds(vaga(2, { aluno: 'ana' }));
+  await assertFails(abre('pai'));
+  await assertSucceeds(getDocs(query(collection(como('ana'), 'vagas'), where('aluno', '==', 'ana'))));
+  await assertFails(getDocs(collection(como('ana'), 'vagas')));
+  await assertFails(getDoc(doc(como('beto'), 'vagas/pai_1')));
+  await assertFails(getDoc(doc(como('pai'), 'usuarios/ana/boletim/excel')));   // vínculo de plano não mostra desempenho
+  await poe(p => p('vagas/pai_1', { pagador: 'pai', n: 1, aluno: 'ana', curso: 'excel', desde: passado, ate: passado }));
+  await assertFails(abre('ana'));                                // venceu
+  await plano({ pessoas: 1 });                                   // plano para uma pessoa só
+  await poe(p => p('vagas/pai_2', { pagador: 'pai', n: 2, aluno: 'pai', curso: 'excel', desde: Timestamp.fromMillis(Date.now() - 31 * 864e5), ate: futuro }));
+  await assertFails(vaga(2, { aluno: 'ana' }));
+  await assertSucceeds(vaga(2, { aluno: 'pai' }));
+});
+test('convite para dividir o plano: sem declaração e com o tipo guardado', async () => {
+  const pai = env.authenticatedContext('pai', { email: 'pai@teste.com', email_verified: true }).firestore(), beto = como('beto'), C = 'ABCDEFGHJKLM';
+  const conv = { de: 'pai', papel: 'responsavel', nome: 'Paulo', email: 'pai@teste.com', criadoEm: serverTimestamp() };
+  await assertFails(setDoc(doc(pai, 'convites', C), conv));
+  await assertSucceeds(setDoc(doc(pai, 'convites', C), { ...conv, tipo: 'plano' }));
+  const v = x => { const l = writeBatch(beto); l.set(doc(beto, 'vinculos/pai_beto'), { responsavel: 'pai', aluno: 'beto', nomeResponsavel: 'Paulo', emailResponsavel: 'pai@teste.com', nomeAluno: 'Beto', status: 'ativo', convite: C, criadoEm: serverTimestamp(), ...x }); l.delete(doc(beto, 'convites', C)); return l.commit(); };
+  await assertFails(v({}));
+  await assertSucceeds(v({ tipo: 'plano' }));
 });
