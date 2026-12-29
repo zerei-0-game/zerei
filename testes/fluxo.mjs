@@ -80,6 +80,11 @@ try {
   const depois = await dados(EX); assert.deepEqual(depois.htmls, novos); for (const k of ['titulo', 'preco', 'status', 'cor', 'certificado', 'resumo', 'opcoes']) assert.deepEqual(depois[k], antes[k], k); assert.deepEqual(depois.modulos.map(m => [m.id, m.gratis, m.titulo]), antes.modulos.map(m => [m.id, m.gratis, m.titulo]));
   await adm.setInputFiles('#pacote', '/tmp/p2.zerei'); await adm.waitForSelector('dialog:has-text("Em produção")'); await adm.click('dialog [value=sim]'); await toast(adm, 'No site: Curso novo, 1 módulo conferido'); await foto(adm, 'admin-cursos');
   const nv = await dados('curso-novo'); assert.equal(nv.status, 'em_breve'); assert.equal(nv.preco, null); assert.equal(nv.certificado.ativo, false); assert.equal(nv.desenho, 'documento');
+  // Um pacote com dois cursos: atualiza um e cria o outro
+  await pacote('/tmp/p5.zerei', { cursos: [{ id: EX, curso: { titulo: 'x' }, modulos: antes.htmls }, { id: 'outro-novo', curso: { titulo: 'Outro novo', desenho: 'slide' }, modulos: [jogo(1), jogo(2)] }] });
+  await adm.setInputFiles('#pacote', '/tmp/p5.zerei'); await adm.waitForSelector('dialog:has-text("Instalar 2 cursos")'); await adm.click('dialog [value=sim]'); await toast(adm, 'Pronto: 2 cursos, 5 módulos conferidos');
+  assert.deepEqual((await dados(EX)).htmls, antes.htmls); const on = await dados('outro-novo'); assert.equal(on.status, 'em_breve'); assert.equal(on.modulos.length, 2); assert.equal(on.ordem, nv.ordem + 1);
+  await adm.click('li:has-text("Outro novo") a'); await adm.click('#apaga'); await adm.click('dialog [value=sim]'); await adm.waitForSelector('#novo');
   await adm.click('li:has-text("Curso novo") a'); await adm.click('#apaga'); await adm.click('dialog [value=sim]'); await adm.waitForSelector('#novo');
   await adm.click('#abas a[href="#site"]'); await adm.waitForSelector('#fs');
   const pl = (id, k) => `[data-id=${id}] [data-k=${k}]`;

@@ -102,33 +102,42 @@ function encaixar(c, m, html) {
   Object.assign(m, { temConteudo: true, teste: temTeste(doc), titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
 }
 
-// Pacote: um arquivo só, com o curso inteiro em JSON comprimido com gzip. Atualiza o curso com o mesmo id ou cria um "Em produção", sem preço.
+// Pacote: um arquivo só, em JSON comprimido com gzip, com um curso ou vários ({ zerei: 'pacote', cursos: [...] }).
+// Atualiza o curso com o mesmo id ou cria um "Em produção", sem preço.
+const quantos = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 async function instalar(arq, cs) {
-  let p;
+  let ps;
   try {
-    p = JSON.parse(await new Response(arq.stream().pipeThrough(new DecompressionStream('gzip'))).text());
-    if (p.zerei !== 'pacote' || !/^[a-z0-9-]{1,60}$/.test(p.id) || !p.curso?.titulo || !p.modulos?.length || p.modulos.length > 60) throw 0;
+    const p = JSON.parse(await new Response(arq.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    ps = p.cursos || [p];
+    if (p.zerei !== 'pacote' || !ps.length || ps.some(p => !/^[a-z0-9-]{1,60}$/.test(p.id) || !p.curso?.titulo || !p.modulos?.length || p.modulos.length > 60) || new Set(ps.map(p => p.id)).size < ps.length) throw 0;
   } catch { return aviso('Este arquivo não é um pacote de curso da Zerei.', true); }
-  if (p.modulos.some(h => typeof h !== 'string' || new Blob([h]).size > 900_000)) return aviso('Um módulo do pacote passa de 900 KB.', true);
-  const velho = cs.find(c => c.id === p.id), n = p.modulos.length, t = k => String(p.curso[k] || '');
-  if (velho && n < (velho.modulos || []).length) return aviso('O pacote tem menos módulos do que o curso no site.', true);
-  if (!await perguntar(velho ? `Atualizar ${velho.titulo}?` : `Colocar ${p.curso.titulo} no site?`, velho
-    ? `Os ${n} módulos são trocados pela versão nova. Nome, preço, capa e situação não mudam, e ninguém perde o progresso.`
-    : `O curso entra com ${n} módulos e aparece na vitrine como “Em produção”, sem preço e sem botão de compra.`, velho ? 'Atualizar' : 'Colocar no site')) return;
-  const c = velho ? structuredClone({ modulos: velho.modulos || [], opcoes: velho.opcoes }) : { modulos: [] };
-  p.modulos.forEach((html, i) => encaixar(c, c.modulos[i] ||= { ...novoModulo(), titulo: `Módulo ${i + 1}` }, html));
-  const onde = m => fb.doc(db, 'cursos', p.id, 'conteudo', m.id);
-  // Os jogos vão um a um, e cada um é lido de volta, antes de o curso apontar para eles.
-  for (const [i, m] of c.modulos.entries()) {
-    aviso(`Enviando o módulo ${i + 1} de ${n}…`);
-    await fb.setDoc(onde(m), { html: p.modulos[i], gratis: !!m.gratis, atualizadoEm: fb.serverTimestamp() });
-    if ((await fb.getDoc(onde(m))).data()?.html !== p.modulos[i]) return aviso(`O módulo ${i + 1} não foi gravado direito. Instale o pacote de novo.`, true);
+  if (ps.some(p => p.modulos.some(h => typeof h !== 'string' || new Blob([h]).size > 900_000))) return aviso('Um módulo do pacote passa de 900 KB.', true);
+  const velho = p => cs.find(c => c.id === p.id), nome = p => velho(p)?.titulo || p.curso.titulo, ha = ps.filter(velho), novos = ps.filter(p => !velho(p));
+  const menor = ha.find(p => p.modulos.length < (velho(p).modulos || []).length);
+  if (menor) return aviso(`O pacote tem menos módulos do que o curso no site: ${nome(menor)}.`, true);
+  if (!await perguntar(ps.length > 1 ? `Instalar ${ps.length} cursos?` : ha.length ? `Atualizar ${nome(ps[0])}?` : `Colocar ${nome(ps[0])} no site?`, [
+    ha.length && `${ps.length > 1 ? `Atualiza ${ha.map(nome).join(', ')}. ` : ''}Os módulos são trocados pela versão nova. Nome, preço, capa e situação não mudam, e ninguém perde o progresso.`,
+    novos.length && `${ps.length > 1 ? `Coloca no site ${novos.map(nome).join(', ')}. ` : ''}Curso novo aparece na vitrine como “Em produção”, sem preço e sem botão de compra.`,
+    ps.length > 1 && 'Deixe esta página aberta até o fim.'].filter(Boolean).join(' '), novos.length ? 'Colocar no site' : 'Atualizar')) return;
+  let ordem = cs.length, total = 0;
+  for (const p of ps) {
+    const v = velho(p), n = p.modulos.length, t = k => String(p.curso[k] || ''), c = v ? structuredClone({ modulos: v.modulos || [], opcoes: v.opcoes }) : { modulos: [] };
+    p.modulos.forEach((html, i) => encaixar(c, c.modulos[i] ||= { ...novoModulo(), titulo: `Módulo ${i + 1}` }, html));
+    const onde = m => fb.doc(db, 'cursos', p.id, 'conteudo', m.id);
+    // Os jogos vão um a um, e cada um é lido de volta, antes de o curso apontar para eles.
+    for (const [i, m] of c.modulos.entries()) {
+      aviso(`${nome(p)}: enviando o módulo ${i + 1} de ${n}…`);
+      await fb.setDoc(onde(m), { html: p.modulos[i], gratis: !!m.gratis, atualizadoEm: fb.serverTimestamp() });
+      if ((await fb.getDoc(onde(m))).data()?.html !== p.modulos[i]) return aviso(`${nome(p)}: o módulo ${i + 1} não foi gravado direito. Instale o pacote de novo.`, true);
+    }
+    const ref = fb.doc(db, 'cursos', p.id), muda = { modulos: c.modulos, ...(c.opcoes ? { opcoes: c.opcoes } : {}) };
+    if (v) await fb.updateDoc(ref, muda);
+    else await fb.setDoc(ref, { titulo: t('titulo').slice(0, 80), resumo: t('resumo').slice(0, 160), descricao: t('descricao').slice(0, 3000), status: 'em_breve', preco: null, noPlano: true, cor: t('cor') in CORES ? t('cor') : 'azul', desenho: t('desenho') in DESENHOS ? t('desenho') : 'bandeira', capa: '', linkPagamento: '', ordem: ++ordem, certificado: { ativo: false, horas: null, modulo: c.modulos.at(-1).id }, ...muda });
+    total += n;
   }
-  const ref = fb.doc(db, 'cursos', p.id), muda = { modulos: c.modulos, ...(c.opcoes ? { opcoes: c.opcoes } : {}) };
-  if (velho) await fb.updateDoc(ref, muda);
-  else await fb.setDoc(ref, { titulo: t('titulo').slice(0, 80), resumo: t('resumo').slice(0, 160), descricao: t('descricao').slice(0, 3000), status: 'em_breve', preco: null, noPlano: true, cor: t('cor') in CORES ? t('cor') : 'azul', desenho: t('desenho') in DESENHOS ? t('desenho') : 'bandeira', capa: '', linkPagamento: '', ordem: cs.length + 1, certificado: { ativo: false, horas: null, modulo: c.modulos.at(-1).id }, ...muda });
   await rota();
-  aviso(`${velho ? 'Atualizado' : 'No site'}: ${velho?.titulo || p.curso.titulo}, ${n} ${n === 1 ? 'módulo conferido' : 'módulos conferidos'}.`);
+  aviso(`${ps.length > 1 ? `Pronto: ${ps.length} cursos` : `${ha.length ? 'Atualizado' : 'No site'}: ${nome(ps[0])}`}, ${quantos(total, 'módulo conferido', 'módulos conferidos')}.`);
 }
 
 function ligarEditor(id, c) {
