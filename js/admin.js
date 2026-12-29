@@ -74,6 +74,10 @@ async function editar(id) {
     <label>Nome<input name="titulo" maxlength="80" required value="${esc(c.titulo)}"></label>
     <label>Frase curta (aparece no cartão da vitrine)<input name="resumo" maxlength="160" value="${esc(c.resumo)}"></label>
     <label>Descrição (aparece na página do curso)<textarea name="descricao" maxlength="3000">${esc(c.descricao)}</textarea></label>
+    <details class="bloco" ${c.pro?.titulo ? 'open' : ''}><summary>Textos da versão profissional</summary><p class="fino">Aparecem para quem usa o visual profissional. O que ficar em branco usa o texto de cima.</p>
+    <label>Nome<input name="ptitulo" maxlength="80" value="${esc(c.pro?.titulo)}"></label>
+    <label>Frase curta<input name="presumo" maxlength="160" value="${esc(c.pro?.resumo)}"></label>
+    <label>Descrição<textarea name="pdescricao" maxlength="3000">${esc(c.pro?.descricao)}</textarea></label></details>
     <div class="duas"><label>Situação<select name="status">${Object.entries(STATUS).map(([k, [n]]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Preço avulso (R$)<input name="preco" inputmode="decimal" placeholder="Em definição" value="${emTexto(c.preco)}"></label>
     <label>Ordem na vitrine<input name="ordem" type="number" min="1" max="99" value="${esc(c.ordem ?? 1)}"></label></div>
@@ -133,7 +137,7 @@ async function instalar(arq, cs) {
     }
     const ref = fb.doc(db, 'cursos', p.id), muda = { modulos: c.modulos, ...(c.opcoes ? { opcoes: c.opcoes } : {}) };
     if (v) await fb.updateDoc(ref, muda);
-    else await fb.setDoc(ref, { titulo: t('titulo').slice(0, 80), resumo: t('resumo').slice(0, 160), descricao: t('descricao').slice(0, 3000), status: 'em_breve', preco: null, noPlano: true, cor: t('cor') in CORES ? t('cor') : 'azul', desenho: t('desenho') in DESENHOS ? t('desenho') : 'bandeira', capa: '', linkPagamento: '', ordem: ++ordem, certificado: { ativo: false, horas: null, modulo: c.modulos.at(-1).id }, ...muda });
+    else await fb.setDoc(ref, { titulo: t('titulo').slice(0, 80), resumo: t('resumo').slice(0, 160), descricao: t('descricao').slice(0, 3000), ...(p.curso.pro ? { pro: p.curso.pro } : {}), status: 'em_breve', preco: null, noPlano: true, cor: t('cor') in CORES ? t('cor') : 'azul', desenho: t('desenho') in DESENHOS ? t('desenho') : 'bandeira', capa: '', linkPagamento: '', ordem: ++ordem, certificado: { ativo: false, horas: null, modulo: c.modulos.at(-1).id }, ...muda });
     total += n;
   }
   await rota();
@@ -144,7 +148,7 @@ function ligarEditor(id, c) {
   const f = $('#f'), conteudos = new Map(), apagados = new Set();
   const campos = () => {
     const d = new FormData(f);
-    return { titulo: d.get('titulo').trim(), resumo: d.get('resumo').trim(), descricao: d.get('descricao').trim(), status: d.get('status'), preco: numero(d.get('preco')),
+    return { titulo: d.get('titulo').trim(), resumo: d.get('resumo').trim(), descricao: d.get('descricao').trim(), pro: { titulo: d.get('ptitulo').trim(), resumo: d.get('presumo').trim(), descricao: d.get('pdescricao').trim() }, status: d.get('status'), preco: numero(d.get('preco')),
       ordem: +d.get('ordem') || 1, linkPagamento: d.get('linkPagamento').trim(), noPlano: d.has('noPlano'), ...(c.opcoes ? { opcoes: c.opcoes } : {}), certificado: { ativo: d.has('cativo'), horas: +d.get('choras') || null, modulo: d.get('cmod') || null }, cor: $('#cor').value, desenho: $('#desenho').value, capa: c.capa || '' };
   };
   const previa = () => {
@@ -164,7 +168,7 @@ function ligarEditor(id, c) {
     prova();
     $('#mods').innerHTML = c.modulos.map((m, i) => `<div class="modulo" data-i="${i}"><div class="linha entre"><b>Módulo ${i + 1}</b><span>
       <button class="txt" type="button" data-a="sobe" ${i ? '' : 'disabled'} aria-label="Subir módulo ${i + 1}">Subir</button><button class="txt" type="button" data-a="desce" ${i < c.modulos.length - 1 ? '' : 'disabled'} aria-label="Descer módulo ${i + 1}">Descer</button><button class="txt erro-txt" type="button" data-a="tira" aria-label="Remover módulo ${i + 1}">Remover</button></span></div>
-      <label>Nome<input data-c="titulo" maxlength="100" value="${esc(m.titulo)}"></label><label>O que a pessoa aprende<input data-c="resumo" maxlength="300" value="${esc(m.resumo)}"></label>
+      <label>Nome<input data-c="titulo" maxlength="100" value="${esc(m.titulo)}"></label><label>Nome na versão profissional (opcional)<input data-c="tituloPro" maxlength="100" value="${esc(m.tituloPro)}"></label><label>O que a pessoa aprende<input data-c="resumo" maxlength="300" value="${esc(m.resumo)}"></label>
       <label>Arquivo do jogo (.html)<input type="file" accept=".html,text/html" data-a="arquivo"></label>
       <div class="linha entre"><span class="selo ${m.temConteudo ? 'on' : ''}">${conteudos.has(m.id) ? 'Novo arquivo, falta salvar' : m.temConteudo ? 'Jogo enviado' : 'Sem jogo ainda'}</span>
       <label class="marca-ok"><input type="checkbox" data-c="gratis" ${m.gratis ? 'checked' : ''}>Fase grátis</label></div></div>`).join('') || '<p>Nenhum módulo ainda.</p>';

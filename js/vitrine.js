@@ -1,4 +1,4 @@
-import { $, $$, esc, ler, cursosDaVitrine, usuario, capa, preco, parcelas } from './base.js';
+import { $, $$, esc, ler, cursosDaVitrine, lerEstilos, usuario, capa, preco, parcelas } from './base.js';
 import { desenho } from './pixel.js';
 import { fase0 } from './fase0.js';
 import { usarTema } from './ajustes.js';
@@ -23,7 +23,7 @@ ler('config', 'site').then(s => {
   if (s?.contato) { $('#contato').href = 'mailto:' + s.contato; $('#contato').hidden = false; }
 }).catch(console.error);
 
-Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null)]).then(([cs, site]) => {
+usuario.then(u => u && lerEstilos(u).catch(console.error)).then(() => Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null)])).then(([cs, site]) => {
   $('#lista').innerHTML = cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
     <div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>
     ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div>${c.status === 'em_breve' ? `<span class="fino">${VENDAS}</span>` : ''}${parcelas(c, site) ? `<span class="fino">No cartão, ${parcelas(c, site)}</span>` : ''}</div></a>`).join('')

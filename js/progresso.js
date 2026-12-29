@@ -8,7 +8,7 @@
 //     liberado: true = passou no teste (80%) que abre este módulo e os anteriores. Não conta como concluído.
 //     O arquivo que tem esse teste traz <meta name="zerei:teste" content="1">.
 //   site -> jogo  { tipo: 'salvo' } ou { tipo: 'erro' }
-import { fb, db, ler } from './base.js';
+import { fb, db, ler, estiloDe } from './base.js';
 
 // Um documento do Firestore cabe 1 MB: 9 módulos de 80 mil + 200 mil do que é comum.
 const LIMITE = 80_000, LIMITE_COMUM = 200_000, ESPERA = 3000;
@@ -64,9 +64,9 @@ export async function abrirProgresso(u, curso, mod) {
   };
 }
 
-export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou, admin) {
+export function ligarJogo(quadro, prog, nome, dizer, cfg, configurar, usou, admin, id) {
   const manda = m => quadro.contentWindow?.postMessage({ zerei: 1, ...m }, '*');
-  const config = () => { const { modulos, tema, ...geral } = cfg.geral; return { geral, curso: cfg.curso }; };
+  const config = () => { const { modulos, tema, ...geral } = cfg.geral; return { geral, curso: cfg.curso.estilo ? { ...cfg.curso, estilo: estiloDe(id) } : cfg.curso }; };
   const ouve = e => {
     if (e.source !== quadro.contentWindow || e.data?.zerei !== 1) return;
     usou?.();
@@ -111,7 +111,7 @@ export function resumoDoCurso(c, p) {
 export async function emitirCertificado(u, c, p, nome) {
   const AZ = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codigo = [...crypto.getRandomValues(new Uint8Array(12))].map(b => AZ[b % 32]).join('');
   const l = fb.writeBatch(db);
-  l.set(fb.doc(db, 'certificados', codigo), { nome, curso: c.id, titulo: c.titulo, horas: c.certificado.horas, nota: p.modulos[c.certificado.modulo].nota, emitidoEm: fb.serverTimestamp() });
+  l.set(fb.doc(db, 'certificados', codigo), { nome, curso: c.id, titulo: c.oficial || c.titulo, horas: c.certificado.horas, nota: p.modulos[c.certificado.modulo].nota, emitidoEm: fb.serverTimestamp() });
   l.update(fb.doc(db, 'usuarios', u.uid, 'progresso', c.id), { certificado: codigo, atualizadoEm: fb.serverTimestamp() });
   await l.commit();
   return codigo;

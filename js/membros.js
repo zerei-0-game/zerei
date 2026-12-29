@@ -1,4 +1,4 @@
-import { $, $$, esc, reais, data, fb, auth, db, ler, lista, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, parcelas, temPreco, linkSeguro } from './base.js';
+import { $, $$, esc, reais, data, fb, auth, db, ler, lista, lerCurso, lerEstilos, cursosDaVitrine, usuario, ehAdmin, aviso, acao, perguntar, pedir, capa, preco, parcelas, temPreco, linkSeguro } from './base.js';
 import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado, abertos, proxima } from './progresso.js';
 import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO, reembolsaveis, lerVagas, guardarPasses, quadroVagas } from './plano.js';
 import { cena } from './pixel.js';
@@ -31,6 +31,7 @@ async function iniciar() {
   if (!perfil) await fb.setDoc(ref, { nome: (u.displayName || '').slice(0, 80), email: u.email, criadoEm: fb.serverTimestamp() });
   acesso = a || {}; admin = adm; planos = p || {}; site = s || {};
   await carregarVagas().catch(console.error);
+  await lerEstilos(u).catch(console.error);
   aplicarTema(cfg.geral, cfg.semIdade);
   if (cfg.semIdade) await perguntarIdade(u, cfg);
   await receberPagamento().catch(e => { console.error(e); recado = 'Não deu para conferir o pagamento agora. Atualize a página em alguns minutos.'; });
@@ -41,7 +42,7 @@ async function iniciar() {
 // Cobre o que mudou em outro aparelho ou antes de o vínculo existir.
 async function atualizarBoletins() {
   const ler2 = k => lista(fb.collection(db, 'usuarios', u.uid, k)), [ps, bs] = await Promise.all([ler2('progresso'), ler2('boletim')]);
-  for (const p of ps) if ((bs.find(b => b.id === p.id)?.atualizadoEm?.toMillis() || 0) < p.atualizadoEm.toMillis()) { const c = await ler('cursos', p.id).catch(() => null); if (c) await gravarBoletim(u, c); }
+  for (const p of ps) if ((bs.find(b => b.id === p.id)?.atualizadoEm?.toMillis() || 0) < p.atualizadoEm.toMillis()) { const c = await lerCurso(p.id).catch(() => null); if (c) await gravarBoletim(u, c); }
 }
 async function familia(id, mod) {
   fam = await lerVinculos(u);
@@ -83,7 +84,7 @@ const meusPedidos = () => lista(fb.query(fb.collection(db, 'pedidos'), fb.where(
 async function meus() {
   const [vit, progs] = await Promise.all([cursosDaVitrine(), lista(fb.collection(db, 'usuarios', u.uid, 'progresso'))]);
   const achados = new Map(vit.map(c => [c.id, c])), ps = new Map(progs.map(p => [p.id, p])), dono = c => { const v = daVaga(c); return meu(c) ? 'Seu para sempre' : v && v.pagador !== u.uid ? `Plano de ${v.nomePagador || 'família'}` : 'Pela assinatura'; };
-  for (const id of [...Object.keys(acesso.cursos || {}), ...vagas.tenho.map(v => v.curso)]) if (!achados.has(id)) { const c = await ler('cursos', id); if (c) achados.set(id, c); }
+  for (const id of [...Object.keys(acesso.cursos || {}), ...vagas.tenho.map(v => v.curso)]) if (!achados.has(id)) { const c = await lerCurso(id); if (c) achados.set(id, c); }
   const cs = [...achados.values()].filter(c => meu(c) || daVaga(c) || pelaAssinatura(c));
   const nome = (u.displayName || '').split(' ')[0], ultima = c => ps.get(c.id)?.atualizadoEm?.toMillis() || 0;
   const c = [...cs].sort((a, b) => ultima(b) - ultima(a))[0], p = c && ps.get(c.id), prox = c && proxima(c, p), r = c && resumoDoCurso(c, p);
@@ -110,7 +111,7 @@ async function vitrine() {
 }
 
 async function curso(id) {
-  const [c, p, cfg] = await Promise.all([ler('cursos', id).catch(() => null), ler('usuarios', u.uid, 'progresso', id), lerAjustes(u)]);
+  const [c, p, cfg] = await Promise.all([lerCurso(id).catch(() => null), ler('usuarios', u.uid, 'progresso', id), lerAjustes(u)]);
   if (!c) return { html: '<div class="painel"><h1>Curso não encontrado</h1><a href="#vitrine">Voltar para a vitrine</a></div>' };
   const livre = pode(c), breve = c.status === 'em_breve', mods = c.modulos || [], r = resumoDoCurso(c, p), trilha = usaCaminho(cfg.geral), ab = abertos(c, p), rev = revisando();
   const prox = livre && proxima(c, p);
@@ -184,7 +185,7 @@ async function comprar(tipo, item, nome, link, valor) {
 }
 
 async function jogar(id, mod) {
-  const c = await ler('cursos', id).catch(() => null), m = (c?.modulos || []).find(m => m.id === mod);
+  const c = await lerCurso(id).catch(() => null), m = (c?.modulos || []).find(m => m.id === mod);
   const p = c && await ler('usuarios', u.uid, 'progresso', id), i = (c?.modulos || []).indexOf(m);
   if (m && !m.teste && pode(c) && !revisando() && !abertos(c, p)[i]) return { html: `<div class="painel"><h1>Este módulo ainda está fechado</h1><p>Zere “${esc(c.modulos[i - 1].titulo)}” para abrir.</p><a class="btn" style="justify-self:start" href="#curso/${esc(id)}">Voltar para o curso</a></div>` };
   const aula = await ler('cursos', id, 'conteudo', mod).catch(e => { if (e.code !== 'permission-denied') throw e; });
@@ -195,11 +196,12 @@ async function jogar(id, mod) {
     liga: async () => {
       const q = $('.jogo iframe'), relogio = supervisionado(fam) ? cronometro(u, c) : null;
       const jogo = ligarJogo(q, prog, (u.displayName || '').split(' ')[0], t => { if ($('#salvo')) $('#salvo').textContent = t; }, cfg, v => {
-        cfg.curso = completar(c.opcoes, { ...cfg.curso, ...v });
+        const { estilo, ...resto } = v; // o estilo se troca nas configurações do site
+        cfg.curso = completar(c.opcoes, { ...cfg.curso, ...resto });
         acao(null, () => salvarAjustes(u, id, c.opcoes, cfg.curso));
-      }, relogio?.usou, admin);
+      }, relogio?.usou, admin, id);
       sair = async () => { await jogo.sair(); if (relogio) await Promise.race([relogio.sair(), new Promise(r => setTimeout(r, 2500))]); };
-      $('#engrenagem').onclick = () => janela(u, c, cfg, jogo.mudou);
+      $('#engrenagem').onclick = () => janela(u, c, cfg, () => { jogo.mudou(); lerCurso(id).then(x => { const b = $('.jogo b'); if (b) b.textContent = x.modulos.find(m => m.id === mod)?.titulo || ''; }).catch(console.error); });
       if (cfg.semIdade) await perguntarIdade(u, cfg);
       q.srcdoc = aula.html;
     } };
@@ -251,7 +253,10 @@ async function ajustes(id) {
   const cs = (await cursosDaVitrine()).filter(c => c.opcoes?.length && pode(c)), c = cs.find(c => c.id === id), v = await lerAjustes(u, c);
   return { html: `<div class="painel"><h1>Configurações</h1>${cs.length ? `<nav class="guias" aria-label="Configurações"><a href="#ajustes" ${c ? '' : 'aria-current="page"'}>Geral</a>${cs.map(x => `<a href="#ajustes/${esc(x.id)}" ${x === c ? 'aria-current="page"' : ''}>${esc(x.titulo)}</a>`).join('')}</nav>` : ''}
     <p>${c ? 'Valem só para este curso.' : 'Valem para todos os cursos.'}</p><div class="caixa"><div class="opcoes" id="ops"></div></div></div>`,
-  liga: () => desenhar($('#ops'), u, c ? c.id : 'geral', c ? c.opcoes : GERAIS, c ? v.curso : v.geral) };
+  liga: () => desenhar($('#ops'), u, c ? c.id : 'geral', c ? c.opcoes : GERAIS, c ? v.curso : v.geral, null, async () => {
+    // O nome dos cursos acompanha a versão escolhida.
+    for (const x of await cursosDaVitrine()) { const a = $(`.guias a[href="#ajustes/${CSS.escape(x.id)}"]`); if (a) a.textContent = x.titulo; }
+  }) };
 }
 
 async function conta() {

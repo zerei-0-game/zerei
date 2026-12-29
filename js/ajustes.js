@@ -1,10 +1,10 @@
 // Configurações do aluno: as gerais (valem para todos os cursos) e as de cada curso.
 // As de cada curso vêm do próprio jogo, em <meta name="zerei:opcoes">, e ficam em cursos/{id}.opcoes.
-import { $, $$, esc, fb, db, ler, acao, aviso } from './base.js';
+import { $, $$, esc, fb, db, ler, acao, aviso, guardarEstilo } from './base.js';
 
 export const GERAIS = [
   { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do site e dos cursos, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
-  { id: 'tema', titulo: 'Visual do site', texto: 'No automático, quem tem até 17 anos vê o pixelado, e quem tem 18 ou mais vê o profissional.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático, pela idade' }, { v: 'pixel', t: 'Pixelado' }, { v: 'pro', t: 'Profissional' }] },
+  { id: 'tema', titulo: 'Visual do site e dos cursos', texto: 'Muda também o nome dos cursos. No automático, quem tem até 17 anos vê o pixelado, e quem tem 18 ou mais vê o profissional.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático, pela idade' }, { v: 'pixel', t: 'Pixelado' }, { v: 'pro', t: 'Profissional' }] },
   { id: 'letra', titulo: 'Tamanho da letra nos jogos', padrao: 'normal', itens: [{ v: 'normal', t: 'Normal' }, { v: 'grande', t: 'Grande' }] },
   { id: 'animacoes', titulo: 'Animações nos jogos', padrao: true, itens: [{ v: true, t: 'Ligadas' }, { v: false, t: 'Desligadas' }] },
   { id: 'modulos', titulo: 'Como ver os módulos', texto: 'No automático, quem tem até 17 anos vê o caminho, e quem tem 18 ou mais vê a lista.', padrao: 'auto', itens: [{ v: 'auto', t: 'Automático' }, { v: 'caminho', t: 'Caminho' }, { v: 'lista', t: 'Lista' }] }
@@ -42,21 +42,25 @@ export const salvarAjustes = (u, id, opcoes, v, semIdade) => {
   return fb.setDoc(fb.doc(db, 'usuarios', u.uid, 'ajustes', id), { valores });
 };
 
-const campos = (opcoes, v) => opcoes.map((o, n) => `<fieldset class="opcao"><legend>${esc(o.titulo)}</legend>${o.texto ? `<p>${esc(o.texto)}</p>` : ''}<div>${o.itens.map((i, k) =>
+// O jogo descreve o estilo automático pela idade; aqui dentro ele segue o visual do site.
+const noSite = o => o.id !== 'estilo' ? o : { ...o, texto: 'No automático, o curso segue o visual do site. O conteúdo é o mesmo.', itens: o.itens.map(i => i.v === 'auto' ? { ...i, t: 'Automático, igual ao site' } : i) };
+const campos = (opcoes, v) => opcoes.map(noSite).map((o, n) => `<fieldset class="opcao"><legend>${esc(o.titulo)}</legend>${o.texto ? `<p>${esc(o.texto)}</p>` : ''}<div>${o.itens.map((i, k) =>
   `<label><input type="radio" name="o${n}" value="${k}" ${i.v === v[o.id] ? 'checked' : ''}><span>${esc(i.t)}</span></label>`).join('')}</div></fieldset>`).join('');
 
 // Desenha as opções em el e salva a cada toque. mudou(valores) avisa quem estiver com o jogo aberto.
-export function desenhar(el, u, id, opcoes, valores, mudou) {
+export function desenhar(el, u, id, opcoes, valores, mudou, depois) {
+  const usar = () => { id === 'geral' ? aplicarTema(valores) : guardarEstilo(id, valores.estilo); };
   el.innerHTML = campos(opcoes, valores);
   let fila = Promise.resolve();
   el.onchange = e => {
     const n = +e.target.name.slice(1), o = opcoes[n], antes = valores[o.id];
     valores[o.id] = o.itens[+e.target.value].v;
-    if (id === 'geral') aplicarTema(valores);
+    usar();
     mudou?.(valores);
+    if (['tema', 'idade', 'estilo'].includes(o.id)) depois?.();
     fila = fila.then(() => acao(null, async () => {
       try { await salvarAjustes(u, id, opcoes, valores); if (!mudou) aviso('Configuração salva.'); }
-      catch (x) { valores[o.id] = antes; if (id === 'geral') aplicarTema(valores); el.innerHTML = campos(opcoes, valores); mudou?.(valores); throw x; }
+      catch (x) { valores[o.id] = antes; usar(); depois?.(); el.innerHTML = campos(opcoes, valores); mudou?.(valores); throw x; }
     }));
   };
 }

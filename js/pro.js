@@ -27,7 +27,7 @@ const CAPA = {
   documento() {
     const linhas = (x, y, l) => l.map((w, i) => `M${x} ${y + i * 20}h${w}`).join('');
     return '<path fill="#000" fill-opacity=".25" d="M182 46h300v330H182z"/><path fill="#fff" d="M170 30h252l48 48v290H170z"/><path fill="#ccd8e4" d="M422 30v48h48z"/>'
-      + texto(198, 92, 'A Última Edição', '#1b2a3a', 'font-weight="600" font-size="27"') + '<path fill="#2a6190" d="M198 106h244v4H198z"/><path fill="#dbe7f2" d="M198 128h112v84H198z"/><path fill="#2a6190" fill-opacity=".55" d="M198 212l34-44 26 28 18-18 34 34z"/><circle cx="286" cy="150" r="9" fill="#e8b93c"/>'
+      + texto(198, 92, 'Relatório anual', '#1b2a3a', 'font-weight="600" font-size="27"') + '<path fill="#2a6190" d="M198 106h244v4H198z"/><path fill="#dbe7f2" d="M198 128h112v84H198z"/><path fill="#2a6190" fill-opacity=".55" d="M198 212l34-44 26 28 18-18 34 34z"/><circle cx="286" cy="150" r="9" fill="#e8b93c"/>'
       + `<path stroke="#9aa7b4" stroke-width="5" stroke-linecap="round" d="${linhas(330, 134, [110, 104, 110, 92, 60])}${linhas(200, 240, [240, 228, 240, 216, 236, 130])}"/>`;
   },
   slide: () => '<path fill="#000" fill-opacity=".25" d="M112 62h440v262H112z"/><path fill="#fff" d="M100 48h440v262H100z"/>' + texto(130, 100, 'Resultados do ano', '#1b2a3a', 'font-weight="600" font-size="28"')
