@@ -45,12 +45,13 @@ async function rota() {
 /* ---------- cursos ---------- */
 async function cursos() {
   const cs = await todos();
-  return { html: `<div class="painel"><div class="linha entre"><h1>Cursos</h1><button class="btn" id="novo">Novo curso</button></div>
+  return { html: `<div class="painel"><div class="linha entre"><h1>Cursos</h1><div class="linha"><label class="btn claro arq">Instalar pacote<input type="file" id="pacote"></label><button class="btn" id="novo">Novo curso</button></div></div>
     ${cs.length ? `<ul class="lista">${cs.map(c => `<li><div class="cresce"><strong>${esc(c.titulo)}</strong><span>${esc(preco(c))}, ${(c.modulos || []).length} módulos</span></div>
       <span class="selo ${STATUS[c.status]?.[1]}">${STATUS[c.status]?.[0]}</span><a class="btn peq claro" href="#curso/${esc(c.id)}">Editar</a></li>`).join('')}</ul>`
       : '<div class="vazio"><h2>Nenhum curso ainda</h2><p>Crie o primeiro. Ele começa como rascunho, e só você vê.</p></div>'}</div>
     <dialog id="dnovo"><form method="dialog"><h2>Novo curso</h2><label>Nome do curso<input id="nt" maxlength="80" required></label><div class="acoes"><button class="btn claro" type="button" id="nx">Voltar</button><button class="btn">Criar</button></div></form></dialog>`,
   liga: () => {
+    $('#pacote').onchange = e => { const a = e.target.files[0]; e.target.value = ''; if (a) acao(null, () => instalar(a, cs)); };
     const d = $('#dnovo');
     $('#novo').onclick = () => d.showModal();
     $('#nx').onclick = () => d.close();
@@ -81,7 +82,6 @@ async function editar(id) {
     <h2>Módulos</h2><div class="pilha" id="mods"></div>
     <div class="linha"><button class="btn claro peq" type="button" id="mais">Adicionar módulo</button></div>
     <label class="bloco">Enviar vários jogos de uma vez<span class="fino">Escolha os arquivos modulo-1.html, modulo-2.html e assim por diante. O número diz qual é o módulo.</span><input type="file" id="varios" multiple accept=".html,text/html"></label>
-    <div class="linha"><label class="cresce">Ou traga de uma pasta na internet<input id="pasta" type="url" placeholder="https://raw.githubusercontent.com/zerei-0-game/…"></label><button class="btn claro peq" type="button" id="traz">Trazer</button></div>
     <h2>Certificado</h2><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
     <div class="duas"><label>Carga horária (horas)<input name="choras" type="number" min="1" max="999" value="${esc(c.certificado?.horas ?? '')}"></label><label>Módulo da prova final<select name="cmod" id="cmod"></select></label></div>
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
@@ -94,6 +94,42 @@ async function editar(id) {
 
 // O jogo traz o teste de 80% que abre o módulo para quem já sabe o assunto.
 const temTeste = doc => doc.querySelector('meta[name="zerei:teste"]')?.content === '1';
+const novoModulo = () => ({ id: 'm' + crypto.randomUUID().slice(0, 8), titulo: '', resumo: '', temConteudo: false, gratis: false });
+// O arquivo do jogo pode trazer nome, resumo e opções: <meta name="zerei:titulo" content="...">, zerei:resumo e zerei:opcoes.
+function encaixar(c, m, html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), meta = k => doc.querySelector(`meta[name="zerei:${k}"]`)?.content?.trim();
+  c.opcoes = opcoesDoJogo(meta('opcoes')) || c.opcoes;
+  Object.assign(m, { temConteudo: true, teste: temTeste(doc), titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
+}
+
+// Pacote: um arquivo só, com o curso inteiro em JSON comprimido com gzip. Atualiza o curso com o mesmo id ou cria um "Em produção", sem preço.
+async function instalar(arq, cs) {
+  let p;
+  try {
+    p = JSON.parse(await new Response(arq.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    if (p.zerei !== 'pacote' || !/^[a-z0-9-]{1,60}$/.test(p.id) || !p.curso?.titulo || !p.modulos?.length || p.modulos.length > 60) throw 0;
+  } catch { return aviso('Este arquivo não é um pacote de curso da Zerei.', true); }
+  if (p.modulos.some(h => typeof h !== 'string' || new Blob([h]).size > 900_000)) return aviso('Um módulo do pacote passa de 900 KB.', true);
+  const velho = cs.find(c => c.id === p.id), n = p.modulos.length, t = k => String(p.curso[k] || '');
+  if (velho && n < (velho.modulos || []).length) return aviso('O pacote tem menos módulos do que o curso no site.', true);
+  if (!await perguntar(velho ? `Atualizar ${velho.titulo}?` : `Colocar ${p.curso.titulo} no site?`, velho
+    ? `Os ${n} módulos são trocados pela versão nova. Nome, preço, capa e situação não mudam, e ninguém perde o progresso.`
+    : `O curso entra com ${n} módulos e aparece na vitrine como “Em produção”, sem preço e sem botão de compra.`, velho ? 'Atualizar' : 'Colocar no site')) return;
+  const c = velho ? structuredClone({ modulos: velho.modulos || [], opcoes: velho.opcoes }) : { modulos: [] };
+  p.modulos.forEach((html, i) => encaixar(c, c.modulos[i] ||= { ...novoModulo(), titulo: `Módulo ${i + 1}` }, html));
+  const onde = m => fb.doc(db, 'cursos', p.id, 'conteudo', m.id);
+  // Os jogos vão um a um, e cada um é lido de volta, antes de o curso apontar para eles.
+  for (const [i, m] of c.modulos.entries()) {
+    aviso(`Enviando o módulo ${i + 1} de ${n}…`);
+    await fb.setDoc(onde(m), { html: p.modulos[i], gratis: !!m.gratis, atualizadoEm: fb.serverTimestamp() });
+    if ((await fb.getDoc(onde(m))).data()?.html !== p.modulos[i]) return aviso(`O módulo ${i + 1} não foi gravado direito. Instale o pacote de novo.`, true);
+  }
+  const ref = fb.doc(db, 'cursos', p.id), muda = { modulos: c.modulos, ...(c.opcoes ? { opcoes: c.opcoes } : {}) };
+  if (velho) await fb.updateDoc(ref, muda);
+  else await fb.setDoc(ref, { titulo: t('titulo').slice(0, 80), resumo: t('resumo').slice(0, 160), descricao: t('descricao').slice(0, 3000), status: 'em_breve', preco: null, noPlano: true, cor: t('cor') in CORES ? t('cor') : 'azul', desenho: t('desenho') in DESENHOS ? t('desenho') : 'bandeira', capa: '', linkPagamento: '', ordem: cs.length + 1, certificado: { ativo: false, horas: null, modulo: c.modulos.at(-1).id }, ...muda });
+  await rota();
+  aviso(`${velho ? 'Atualizado' : 'No site'}: ${velho?.titulo || p.curso.titulo}, ${n} ${n === 1 ? 'módulo conferido' : 'módulos conferidos'}.`);
+}
 
 function ligarEditor(id, c) {
   const f = $('#f'), conteudos = new Map(), apagados = new Set();
@@ -115,7 +151,6 @@ function ligarEditor(id, c) {
     const v = $('#cmod').value || c.certificado?.modulo || c.modulos.at(-1)?.id;
     $('#cmod').innerHTML = c.modulos.map((m, i) => `<option value="${esc(m.id)}" ${m.id === v ? 'selected' : ''}>${i + 1}. ${esc(m.titulo)}</option>`).join('');
   };
-  const novoModulo = () => ({ id: 'm' + crypto.randomUUID().slice(0, 8), titulo: '', resumo: '', temConteudo: false, gratis: false });
   const modulos = () => {
     prova();
     $('#mods').innerHTML = c.modulos.map((m, i) => `<div class="modulo" data-i="${i}"><div class="linha entre"><b>Módulo ${i + 1}</b><span>
@@ -156,37 +191,21 @@ function ligarEditor(id, c) {
     selo.textContent = 'Novo arquivo, falta salvar';
   };
   $('#mais').onclick = () => { c.modulos.push(novoModulo()); mudou(); modulos(); $('#mods .modulo:last-child input').focus(); };
-  // O arquivo pode trazer nome e resumo: <meta name="zerei:titulo" content="..."> e zerei:resumo.
   const receber = async lista => {
     const arqs = lista.map(a => [+(a.name.match(/modulo-?(\d+)/i)?.[1] || 0), a]).sort((x, y) => x[0] - y[0]);
     const ruim = arqs.find(([n, a]) => n < 1 || n > 60 || a.size > 900_000);
     if (ruim) return aviso(ruim[1].size > 900_000 ? `${ruim[1].name} passa de 900 KB.` : `${ruim[1].name} não tem o número do módulo no nome.`, true);
     for (const [n, a] of arqs) {
       while (c.modulos.length < n) c.modulos.push({ ...novoModulo(), titulo: `Módulo ${c.modulos.length + 1}` });
-      const m = c.modulos[n - 1], html = await a.text(), doc = new DOMParser().parseFromString(html, 'text/html'), meta = k => doc.querySelector(`meta[name="zerei:${k}"]`)?.content?.trim();
+      const m = c.modulos[n - 1], html = await a.text();
       conteudos.set(m.id, html);
-      c.opcoes = opcoesDoJogo(meta('opcoes')) || c.opcoes;
-      Object.assign(m, { temConteudo: true, teste: temTeste(doc), titulo: (meta('titulo')?.replace(/^módulo \d+\s*[:.-]\s*/i, '') || m.titulo).slice(0, 100), resumo: (meta('resumo') || m.resumo).slice(0, 300) });
+      encaixar(c, m, html);
     }
     mudou();
     modulos();
     aviso(`${arqs.length} ${arqs.length === 1 ? 'arquivo pronto' : 'arquivos prontos'}. Falta salvar o curso.`);
   };
   $('#varios').onchange = e => { const l = [...e.target.files]; e.target.value = ''; acao(null, () => receber(l)); };
-  // Só do GitHub da Zerei: o arquivo vira conteúdo do curso.
-  $('#traz').onclick = e => acao(e.currentTarget, async () => {
-    const pasta = $('#pasta').value.trim().replace(/\/*$/, '/'), l = [];
-    if (!/^https:\/\/raw\.githubusercontent\.com\/zerei-0-game\/[\w./-]+$/.test(pasta) || pasta.includes('..')) return aviso('Use um endereço do GitHub da Zerei.', true);
-    for (let n = 1; n <= 60; n++) {
-      aviso(`Trazendo o módulo ${n}…`);
-      const r = await fetch(`${pasta}modulo-${n}.html`, { cache: 'no-store' });
-      if (r.status === 404) break;
-      if (!r.ok) throw new Error('GitHub respondeu ' + r.status);
-      l.push(new File([await r.blob()], `modulo-${n}.html`));
-    }
-    if (!l.length) return aviso('Não achei nenhum módulo nesse endereço.', true);
-    await receber(l);
-  });
   $('#cor').onchange = $('#desenho').onchange = mudou;
   $('#semimg').onclick = () => { c.capa = ''; $('#img').value = ''; mudou(); };
   $('#img').onchange = e => acao(null, async () => {

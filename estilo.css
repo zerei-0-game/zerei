@@ -153,3 +153,8 @@ dialog.ajustes{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px
 @media(max-width:430px){.topo nav.abas{gap:0;justify-content:space-between}.topo nav.abas a{font-size:18.5px;padding:0 5px}}
 /* vagas do plano */
 .vagas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}.vagas .caixa{align-content:start}.vagas .btn{justify-self:start}
+
+/* Botão que abre a escolha de um arquivo */
+.arq{position:relative;overflow:hidden}
+.arq input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.arq:focus-within{outline:3px solid currentColor;outline-offset:2px}

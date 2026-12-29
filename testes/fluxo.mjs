@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
@@ -66,12 +67,20 @@ try {
   for (const n of [2, 3]) await writeFile(`/tmp/modulo-${n}.html`, jogo(n));
   await adm.setInputFiles('#varios', ['/tmp/modulo-3.html', '/tmp/modulo-2.html']); await toast(adm, '2 arquivos prontos');
   assert.equal(await adm.inputValue('.modulo[data-i="2"] [data-c=titulo]'), 'Fase 3');
-  await adm.route('https://raw.githubusercontent.com/**', r => /modulo-[12]\.html/.test(r.request().url()) ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'text/plain', body: r.request().url().includes('-1.') ? '<h1>fase rodando</h1>' : jogo(2) }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' }));
-  await adm.fill('#pasta', 'https://exemplo.com/x'); await adm.click('#traz'); await toast(adm, 'GitHub da Zerei');
-  await adm.fill('#pasta', 'https://raw.githubusercontent.com/zerei-0-game/x/y'); await adm.click('#traz'); await toast(adm, '2 arquivos prontos');
   await adm.check('[name=cativo]'); await adm.fill('[name=choras]', '40'); await adm.selectOption('#cmod', { label: '3. Fase 3' });
   await foto(adm, 'admin-curso');
   await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
+  // Pacote: atualiza um curso sem mexer no resto e cria outro "Em produção"
+  const pacote = (nome, x) => writeFile(nome, gzipSync(JSON.stringify({ zerei: 'pacote', ...x }))), EX = 'excel-do-zero-ao-avancado', dados = id => adm.evaluate(async id => { const b = await import('./js/base.js'), c = await b.ler('cursos', id); return { ...c, htmls: c && await Promise.all(c.modulos.map(async m => (await b.ler('cursos', id, 'conteudo', m.id)).html)) }; }, id);
+  const antes = await dados(EX), novos = ['<h1>fase rodando</h1><!-- nova -->', jogo(2), jogo(3)];
+  await pacote('/tmp/p1.zerei', { id: EX, curso: { titulo: 'Outro nome' }, modulos: novos }); await pacote('/tmp/p2.zerei', { id: 'curso-novo', curso: { titulo: 'Curso novo', resumo: 'R', descricao: 'D', cor: 'azul', desenho: 'documento' }, modulos: [jogo(1)] }); await pacote('/tmp/p3.zerei', { id: EX, curso: { titulo: 'x' }, modulos: [jogo(1)] }); await writeFile('/tmp/p4.zerei', 'nada');
+  await adm.goto(B + 'admin.html#cursos'); await adm.waitForSelector('#pacote', { state: 'attached' });
+  await adm.setInputFiles('#pacote', '/tmp/p4.zerei'); await toast(adm, 'não é um pacote'); await adm.setInputFiles('#pacote', '/tmp/p3.zerei'); await toast(adm, 'tem menos módulos');
+  await adm.setInputFiles('#pacote', '/tmp/p1.zerei'); await adm.waitForSelector('dialog:has-text("ninguém perde o progresso")'); await adm.click('dialog [value=sim]'); await toast(adm, 'Atualizado: Excel do zero ao avançado, 3 módulos conferidos');
+  const depois = await dados(EX); assert.deepEqual(depois.htmls, novos); for (const k of ['titulo', 'preco', 'status', 'cor', 'certificado', 'resumo', 'opcoes']) assert.deepEqual(depois[k], antes[k], k); assert.deepEqual(depois.modulos.map(m => [m.id, m.gratis, m.titulo]), antes.modulos.map(m => [m.id, m.gratis, m.titulo]));
+  await adm.setInputFiles('#pacote', '/tmp/p2.zerei'); await adm.waitForSelector('dialog:has-text("Em produção")'); await adm.click('dialog [value=sim]'); await toast(adm, 'No site: Curso novo, 1 módulo conferido'); await foto(adm, 'admin-cursos');
+  const nv = await dados('curso-novo'); assert.equal(nv.status, 'em_breve'); assert.equal(nv.preco, null); assert.equal(nv.certificado.ativo, false); assert.equal(nv.desenho, 'documento');
+  await adm.click('li:has-text("Curso novo") a'); await adm.click('#apaga'); await adm.click('dialog [value=sim]'); await adm.waitForSelector('#novo');
   await adm.click('#abas a[href="#site"]'); await adm.waitForSelector('#fs');
   const pl = (id, k) => `[data-id=${id}] [data-k=${k}]`;
   await adm.fill(pl('cursos-2', 'preco'), '39,90'); await adm.check(pl('cursos-2', 'ativo')); await adm.fill(pl('familia', 'preco'), '69,90'); await adm.check(pl('familia', 'ativo'));
