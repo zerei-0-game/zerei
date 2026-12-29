@@ -1,4 +1,4 @@
-import { $, $$, esc, ler, cursosDaVitrine, lerEstilos, usuario, capa, preco, parcelas } from './base.js';
+import { $, $$, esc, quemVende, ler, cursosDaVitrine, lerEstilos, usuario, capa, preco, parcelas } from './base.js';
 import { desenho } from './pixel.js';
 import { fase0 } from './fase0.js';
 import { usarTema } from './ajustes.js';
@@ -21,6 +21,7 @@ ler('config', 'site').then(s => {
   if (s?.titulo) $('#titulo').textContent = s.titulo.replace(/\. /g, '.\n');
   if (s?.subtitulo) $('#subtitulo').textContent = s.subtitulo;
   if (s?.contato) { $('#contato').href = 'mailto:' + s.contato; $('#contato').hidden = false; }
+  if (quemVende(s)) { $('#vendedor').textContent = 'Vendido por ' + quemVende(s) + '.'; $('#vendedor').hidden = false; }
 }).catch(console.error);
 
 usuario.then(u => u && lerEstilos(u).catch(console.error)).then(() => Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null)])).then(([cs, site]) => {

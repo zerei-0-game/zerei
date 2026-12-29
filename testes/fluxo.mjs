@@ -94,7 +94,9 @@ try {
   // Com as vendas fechadas, o preço aparece com o aviso e sem botão
   const w = await pessoa(); await w.goto(B); await w.waitForSelector('#planos:not([hidden])'); await w.waitForSelector('.curso h3'); assert.equal(await w.locator('text=sem juros').count(), 0); await w.waitForSelector('text=As vendas ainda não abriram'); assert.equal(await w.locator('#listaPlanos .btn').count(), 0); assert.equal(await w.locator('#listaPlanos .plano').count(), 3);
   await w.click('#tema'); await w.waitForSelector('html[data-tema=pro]'); await w.waitForSelector('.curso h3'); await w.waitForTimeout(500); await foto(w, 'vitrine-pro'); await w.setViewportSize({ width: 390, height: 850 }); await w.waitForTimeout(300); await foto(w, 'vitrine-pro-celular'); await semRolagem(w, 'vitrine profissional'); await w.click('#tema'); await w.waitForSelector('html[data-tema=pixel]');
-  await adm.reload(); await adm.check('[name=vendas]'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado');
+  await adm.reload(); await adm.check('[name=vendas]'); await adm.fill('[name=contato]', 'oi@teste.com'); await adm.fill('[name=vendedor]', ''); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Para abrir as vendas');
+  await adm.fill('[name=vendedor]', 'Loja Teste'); await adm.fill('[name=documento]', '00.000.000/0000-00'); await adm.fill('[name=endereco]', 'Rua A, 1, Cidade, UF'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado'); await foto(adm, 'admin-site');
+  await w.goto(B); await w.waitForSelector('#vendedor:has-text("Vendido por Loja Teste, 00.000.000/0000-00, Rua A")'); await w.click('.rodape a:has-text("Termos de compra")'); await w.waitForSelector('#vendedor:has-text("Loja Teste")'); await w.waitForSelector('a[href="mailto:oi@teste.com"]'); await foto(w, 'termos'); await w.setViewportSize({ width: 390, height: 800 }); await semRolagem(w, 'termos'); await w.setViewportSize({ width: 1200, height: 850 });
 
   // Visitante
   const v = await pessoa();
@@ -118,7 +120,7 @@ try {
   const m2 = await al.evaluate(async () => { const b = await import('./js/base.js'); const c = await b.ler('cursos', 'excel-do-zero-ao-avancado'); try { await b.ler('cursos', c.id, 'conteudo', c.modulos[1].id); return 'abriu'; } catch (e) { return e.code; } });
   assert.equal(m2, 'permission-denied');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado');
-  await al.click('#pede'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
+  await al.click('#pede'); await al.waitForSelector('dialog a[href="termos.html"]'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
   await al.goto(B + 'membros.html#assinatura');
   const tudo = await al.evaluate(async () => Object.entries((await (await import('./js/base.js')).ler('config', 'planos')).itens).find(([, x]) => x.nome === 'Tudo')[0]); await al.click(`[data-plano=${tudo}]`); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
 

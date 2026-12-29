@@ -169,7 +169,7 @@ async function receberPagamento() {
 async function comprar(tipo, item, nome, link, valor) {
   const url = linkSeguro(link), tag = limparTag(site.infinitetag);
   if (!url && tag && site.vendas) {
-    if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} O acesso é liberado depois da conferência.`, 'Ir para o pagamento')) return;
+    if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} O acesso é liberado depois da conferência.`, 'Ir para o pagamento', true)) return;
     await pedir(u, tipo, item);
     const p = await ler('pedidos', `${u.uid}_${tipo}_${item}`);
     try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros.html'); }
@@ -178,7 +178,7 @@ async function comprar(tipo, item, nome, link, valor) {
   }
   if (!await perguntar(nome, REEMBOLSO + ' ' + (url
     ? `Você vai para a página de pagamento. Use o mesmo e-mail da sua conta (${u.email}). A liberação acontece depois que o pagamento for conferido.`
-    : `Vamos registrar seu pedido, e a Zerei responde no e-mail ${u.email} com o pagamento.`), url ? 'Ir para o pagamento' : 'Fazer o pedido')) return;
+    : `Vamos registrar seu pedido, e a Zerei responde no e-mail ${u.email} com o pagamento.`), url ? 'Ir para o pagamento' : 'Fazer o pedido', true)) return;
   await pedir(u, tipo, item);
   if (url) location.href = url;
   else aviso('Pedido registrado. A resposta chega no seu e-mail.');
@@ -265,7 +265,7 @@ async function conta() {
   return { html: `<div class="painel"><h1>Conta</h1><div class="duas-col"><form class="caixa" id="perfil"><h2>Seus dados</h2><label>Seu nome<input id="nome" maxlength="80" required value="${esc(u.displayName)}"></label>
     <label>E-mail<input id="email" value="${esc(u.email)}" disabled></label><p class="fino">Conta criada em ${new Date(u.metadata.creationTime).toLocaleDateString('pt-BR')}.</p><div class="linha"><button class="btn">Salvar</button>${comSenha ? '<button class="txt" type="button" id="senha">Trocar senha</button>' : ''}</div></form>
     <div class="pilha"><div class="caixa"><h2>Certificados</h2>${certs.length ? `<ul class="ha">${certs.map(p => `<li><a href="certificado.html?c=${esc(p.certificado)}">${esc(vit.find(c => c.id === p.id)?.titulo || 'Ver certificado')}</a></li>`).join('')}</ul>` : '<p>Os certificados que você emitir ficam guardados aqui.</p>'}</div>
-    <div class="caixa"><h2>Ajuda</h2>${site.contato ? `<p>Precisa de ajuda ou quer excluir a conta? Escreva para <a href="mailto:${esc(site.contato)}">${esc(site.contato)}</a>.</p>` : ''}<p><a href="./#duvidas">Dúvidas comuns</a></p><p><a href="#ajustes">Configurações e visual</a></p><p><a href="privacidade.html">Privacidade</a></p></div>
+    <div class="caixa"><h2>Ajuda</h2>${site.contato ? `<p>Precisa de ajuda ou quer excluir a conta? Escreva para <a href="mailto:${esc(site.contato)}">${esc(site.contato)}</a>.</p>` : ''}<p><a href="./#duvidas">Dúvidas comuns</a></p><p><a href="#ajustes">Configurações e visual</a></p><p><a href="termos.html">Termos de compra</a></p><p><a href="privacidade.html">Privacidade</a></p></div>
     ${admin ? '<div class="caixa" id="adm"><h2>Administração</h2><p>Só a sua conta vê este quadro.</p><a class="btn claro" style="justify-self:start" href="admin.html">Abrir o painel</a></div>' : ''}</div></div></div>`,
   liga: () => {
     $('#perfil').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
