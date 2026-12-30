@@ -128,7 +128,8 @@ test('certificado: só com acesso e prova concluída, um por curso, sem edição
   await assertFails(emite('assina', A, { titulo: 'Medicina' }));
   await assertFails(emite('assina', 'curto'));
   await assertFails(emite('assina', A, {}, true));
-  await assertSucceeds(emite('assina', A));
+  for (const cpf of ['529.982.247-25', '52998224725', '', '***.982.247-**\nx', 5]) await assertFails(emite('assina', A, { cpf })); // o número inteiro nunca fica público
+  await assertSucceeds(emite('assina', A, { cpf: '***.982.247-**' }));
   await assertFails(emite('assina', B));    // segundo certificado
   await assertSucceeds(setDoc(doc(como('assina'), 'usuarios/assina/progresso/excel'), { modulos: { m1: { feitas: 1 } }, atualizadoEm: serverTimestamp() }, { merge: true }));
   await assertSucceeds(le(null, 'certificados/' + A));
@@ -288,4 +289,24 @@ test('reembolso: só da própria compra e em até 7 dias', async () => {
   await assertFails(p('ana', 'nada'));
   await assertFails(p('beto', 'dois'));
   await assertFails(p('novo', 'excel'));    // sem nenhum acesso
+});
+
+test('pacote: pede o que está no site, paga, recebe reembolso em 7 dias e certificado só com CPF escondido', async () => {
+  const dia = 864e5, cert = { ativo: true, horas: 20, modulo: 'm1' };
+  await env.withSecurityRulesDisabled(async c => {
+    const f = c.firestore();
+    await setDoc(doc(f, 'config/pacotes'), { itens: { quatro: { ativo: true }, fora: { ativo: false } } });
+    await setDoc(doc(f, 'acessos/novo'), { pacotes: { quatro: { desde: Timestamp.fromMillis(Date.now() - dia) } } });
+    await setDoc(doc(f, 'acessos/antigo'), { pacotes: { quatro: { desde: Timestamp.fromMillis(Date.now() - 9 * dia) } } });
+  });
+  const p = (u, tipo, item) => setDoc(doc(como(u), `pedidos/${u}_${tipo}_${item}`), { uid: u, email: u + '@teste.com', tipo, item, status: 'novo', criadoEm: serverTimestamp() });
+  await assertSucceeds(p('ana', 'pacote', 'quatro'));
+  await assertSucceeds(updateDoc(doc(como('ana'), 'pedidos/ana_pacote_quatro'), { pagamento: { slug: 'abc', transacao: 'def' } }));
+  await assertFails(p('ana', 'pacote', 'fora'));
+  await assertFails(p('ana', 'pacote', 'nada'));
+  await assertFails(p('ana', 'reembolso', 'quatro'));
+  await assertSucceeds(p('novo', 'reembolso', 'quatro'));
+  await assertFails(p('antigo', 'reembolso', 'quatro'));
+  await assertFails(setDoc(doc(como('ana'), 'config/pacotes'), { itens: {} }));
+  await assertSucceeds(le(null, 'config/pacotes'));
 });

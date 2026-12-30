@@ -5,9 +5,9 @@ import { limparTag, centavos, codigoDoPedido, criarPagamento, voltaDoPagamento, 
 
 const tela = $('#tela');
 const PERIODO = { mensal: 'Por mês', anual: 'Por ano' };
-let planos = {};
-const nomePlano = k => planos[k]?.nome || k;
-const lerPlanos = async () => { planos = (await ler('config', 'planos'))?.itens || {}; };
+let planos = {}, pacotes = {};
+const nomePlano = k => planos[k]?.nome || pacotes[k]?.nome || k;
+const lerPlanos = async () => { const [a, b] = await Promise.all([ler('config', 'planos'), ler('config', 'pacotes')]); planos = a?.itens || {}; pacotes = b?.itens || {}; };
 const STATUS = { rascunho: ['Rascunho', ''], em_breve: ['Em produção', 'breve'], publicado: ['À venda', 'on'] };
 const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
 const numero = v => { const n = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return n > 0 ? n : null; };
@@ -86,7 +86,7 @@ async function editar(id) {
     <h2>Módulos</h2><div class="pilha" id="mods"></div>
     <div class="linha"><button class="btn claro peq" type="button" id="mais">Adicionar módulo</button></div>
     <label class="bloco">Enviar vários jogos de uma vez<span class="fino">Escolha os arquivos modulo-1.html, modulo-2.html e assim por diante. O número diz qual é o módulo.</span><input type="file" id="varios" multiple accept=".html,text/html"></label>
-    <h2>Certificado</h2><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
+    <h2>Certificado</h2><p><a href="certificado.html?modelo=${esc(id)}" target="_blank">Ver o modelo deste curso</a></p><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
     <div class="duas"><label>Carga horária (horas)<input name="choras" type="number" min="1" max="999" value="${esc(c.certificado?.horas ?? '')}"></label><label>Módulo da prova final<select name="cmod" id="cmod"></select></label></div>
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
   <aside class="pilha"><h3>Capa</h3><div class="curso" style="pointer-events:none"><div id="pcapa"></div><div class="corpo"><h3 id="ptit"></h3><p id="pres"></p><div class="pe"><b class="valor" id="ppre"></b></div></div></div>
@@ -304,7 +304,7 @@ function gerenciar(x, a, cs) {
     const ate = plano && fb.Timestamp.fromDate(new Date(f.ate.value + 'T23:59:59'));
     const igual = plano === s?.plano && f.ate.value === dia, nova = plano && assinar(plano, ate, s), l = fb.writeBatch(db);
     await acertarVagas(l, x.id, plano ? (igual ? s : nova) : null);
-    l.set(fb.doc(db, 'acessos', x.id), { cursos: novos, ...(plano ? { assinatura: igual ? s : nova } : {}) });
+    l.set(fb.doc(db, 'acessos', x.id), { cursos: novos, ...(a.pacotes ? { pacotes: a.pacotes } : {}), ...(plano ? { assinatura: igual ? s : nova } : {}) });
     await l.commit();
     d.close();
     aviso('Acesso atualizado.');
@@ -335,7 +335,7 @@ function somar(plano, ate) {
 /* ---------- pedidos ---------- */
 // Pergunta à InfinitePay, daqui do admin, se o pagamento de cada pedido existe e se o valor é o preço de hoje.
 async function situacao(p, preco, tag) {
-  if (!tag || !['curso', 'plano'].includes(p.tipo)) return null;
+  if (!tag || !['curso', 'plano', 'pacote'].includes(p.tipo)) return null;
   if (!p.pagamento) return { texto: 'O site ainda não recebeu a confirmação do pagamento. Confira em Suas vendas, na InfinitePay.' };
   try {
     const r = await conferir(tag, { codigo: await codigoDoPedido(p), ...p.pagamento });
@@ -346,11 +346,11 @@ async function situacao(p, preco, tag) {
 }
 async function pedidos() {
   const [ps, cs, , cfg] = await Promise.all([lista(fb.collection(db, 'pedidos')), todos(), lerPlanos(), ler('config', 'site')]);
-  const nome = p => ['plano', 'cancelar'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || nomePlano(p.item);
+  const nome = p => ['plano', 'cancelar', 'pacote'].includes(p.tipo) ? nomePlano(p.item) : cs.find(c => c.id === p.item)?.titulo || nomePlano(p.item);
   ps.sort((a, b) => b.criadoEm - a.criadoEm);
   const abertos = ps.filter(p => p.status === 'novo' && p.tipo !== 'aviso'), espera = ps.filter(p => p.tipo === 'aviso' && p.status === 'novo'), velhos = ps.filter(p => p.status !== 'novo').slice(0, 50);
-  const sit = Object.fromEntries(await Promise.all(abertos.map(async p => [p.id, await situacao(p, p.tipo === 'plano' ? planos[p.item]?.preco : cs.find(c => c.id === p.item)?.preco, limparTag(cfg?.infinitetag))])));
-  const OQUE = { curso: 'quer comprar', plano: 'quer assinar', cancelar: 'quer cancelar', reembolso: 'quer o dinheiro de volta' }, SIM = { curso: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento', reembolso: 'Já devolvi, tirar acesso' };
+  const sit = Object.fromEntries(await Promise.all(abertos.map(async p => [p.id, await situacao(p, p.tipo === 'plano' ? planos[p.item]?.preco : p.tipo === 'pacote' ? pacotes[p.item]?.preco : cs.find(c => c.id === p.item)?.preco, limparTag(cfg?.infinitetag))])));
+  const OQUE = { curso: 'quer comprar', pacote: 'quer comprar o pacote', plano: 'quer assinar', cancelar: 'quer cancelar', reembolso: 'quer o dinheiro de volta' }, SIM = { curso: 'Pago, liberar', pacote: 'Pago, liberar', plano: 'Pago, liberar', cancelar: 'Confirmar cancelamento', reembolso: 'Já devolvi, tirar acesso' };
   const porCurso = Object.entries(espera.reduce((o, p) => ((o[p.item] ||= []).push(p.email), o), {}));
   return { html: `<div class="painel"><h1>Pedidos</h1><p>Confira se o pagamento caiu na sua conta antes de liberar. No reembolso, devolva o dinheiro primeiro, onde a pessoa pagou, e depois confirme aqui. Não recuse um pedido feito dentro dos 7 dias: a lei garante esse prazo em compra pela internet.</p>
     ${abertos.length ? `<ul class="lista">${abertos.map(p => `<li><div class="cresce"><strong>${esc(p.email)}</strong><span>${OQUE[p.tipo]}: ${esc(nome(p))}, em ${data(p.criadoEm)}</span>${sit[p.id] ? `<br><span class="selo ${sit[p.id].certo ? 'on' : 'breve'}">${esc(sit[p.id].texto)}</span>` : ''}</div><button class="btn peq" data-sim="${esc(p.id)}">${SIM[p.tipo]}</button><button class="btn peq claro" data-nao="${esc(p.id)}">Recusar</button></li>`).join('')}</ul>` : '<div class="vazio"><h2>Nada esperando você</h2><p>Compras, assinaturas, cancelamentos e reembolsos aparecem aqui.</p></div>'}
@@ -364,7 +364,15 @@ async function pedidos() {
       if (p.tipo === 'reembolso' && !await perguntar('Já devolveu o dinheiro?', `O acesso de ${p.email} a ${nome(p)} é encerrado agora. O site não devolve o valor sozinho.`, 'Já devolvi')) return;
       if (sit[p.id] && !sit[p.id].certo && !await perguntar('Liberar sem confirmação?', `${sit[p.id].texto}. Libere só se você viu o dinheiro na sua conta.`.replace('..', '.'), 'Vi o dinheiro, liberar')) return;
       const ref = fb.doc(db, 'acessos', p.uid), a = await ler('acessos', p.uid) || {}, l = fb.writeBatch(db);
-      if (p.tipo === 'curso') l.set(ref, { cursos: { [p.item]: { origem: 'compra', desde: fb.Timestamp.now() } } }, { merge: true });
+      if (p.tipo === 'curso') l.set(ref, { cursos: { [p.item]: { origem: 'compra', pacote: fb.deleteField(), desde: fb.Timestamp.now() } } }, { merge: true });
+      if (p.tipo === 'pacote') {
+        const x = pacotes[p.item];
+        if (!x?.cursos?.length) return aviso('Este pacote não existe mais no painel. Libere os cursos em Alunos.', true);
+        // O que a pessoa já tinha fica como estava, e um reembolso do pacote não mexe nisso.
+        const desde = fb.Timestamp.now(), novos = x.cursos.filter(id => !a.cursos?.[id]);
+        // Um mapa vazio apagaria os cursos que a pessoa já tem.
+        l.set(ref, { ...(novos.length ? { cursos: Object.fromEntries(novos.map(id => [id, { origem: 'pacote', pacote: p.item, desde }])) } : {}), pacotes: { [p.item]: { nome: x.nome, desde } } }, { merge: true });
+      }
       if (p.tipo === 'plano') {
         const nova = assinar(p.item, fb.Timestamp.fromDate(somar(p.item, a.assinatura?.ate)), a.assinatura);
         l.set(ref, { assinatura: nova }, { merge: true });
@@ -372,6 +380,10 @@ async function pedidos() {
       }
       if (p.tipo === 'cancelar' && a.assinatura) l.set(ref, { assinatura: { status: 'cancelada' } }, { merge: true });
       if (p.tipo === 'reembolso' && a.assinatura?.plano === p.item) { l.update(ref, { assinatura: fb.deleteField() }); await acertarVagas(l, p.uid, null); }
+      else if (p.tipo === 'reembolso' && a.pacotes?.[p.item]) {
+        const saem = Object.entries(a.cursos || {}).filter(([, c]) => c.pacote === p.item).map(([id]) => [id, fb.deleteField()]);
+        l.set(ref, { ...(saem.length ? { cursos: Object.fromEntries(saem) } : {}), pacotes: { [p.item]: fb.deleteField() } }, { merge: true });
+      }
       else if (p.tipo === 'reembolso' && a.cursos?.[p.item]) l.set(ref, { cursos: { [p.item]: fb.deleteField() } }, { merge: true });
       l.update(fb.doc(db, 'pedidos', p.id), { status: 'feito' });
       await l.commit();
@@ -383,7 +395,7 @@ async function pedidos() {
 
 /* ---------- site e planos ---------- */
 async function site() {
-  const [s] = await Promise.all([ler('config', 'site'), lerPlanos()]);
+  const [s, , cs] = await Promise.all([ler('config', 'site'), lerPlanos(), todos()]);
   // Sem nenhum plano ainda, começa com três modelos fechados e sem preço.
   const ps = Object.keys(planos).length ? Object.entries(planos).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.ordem - b.ordem)
     : [['cursos-2', '2 cursos', 2, 1], ['cursos-3', '3 cursos', 3, 1], ['familia', 'Família', 4, 4]].map(([id, nome, cursos, pessoas]) => ({ id, nome, cursos, pessoas, periodo: 'mensal', preco: null, texto: '', linkPagamento: '', ativo: false }));
@@ -391,6 +403,11 @@ async function site() {
     <div class="duas"><label>Nome<input data-k="nome" maxlength="60" required value="${esc(p.nome)}"></label><label>Quantos cursos (0 = todos, para uma pessoa)<input data-k="cursos" type="number" min="0" max="20" required value="${esc(p.cursos)}"></label>
     <label>Para quantas pessoas<input data-k="pessoas" type="number" min="1" max="20" required value="${esc(p.pessoas || 1)}"></label>    <label>Preço (R$)<input data-k="preco" inputmode="decimal" placeholder="Em definição" value="${emTexto(p.preco)}"></label><label>Cobrança<select data-k="periodo">${Object.entries(PERIODO).map(([k, n]) => `<option value="${k}" ${p.periodo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <label>Link de pagamento (https://)<input data-k="linkPagamento" type="url" pattern="https://.*" value="${esc(p.linkPagamento)}"></label><label>O que inclui (em branco, o site escreve)<input data-k="texto" maxlength="200" value="${esc(p.texto)}"></label>
+    <label class="marca-ok"><input type="checkbox" data-k="ativo" ${p.ativo ? 'checked' : ''}>Mostrar no site</label></div>`;
+  const quadroPac = p => `<div class="bloco pacote-ed" data-id="${esc(p.id)}"><div class="linha entre"><b>${esc(p.nome || 'Pacote novo')}</b><button class="txt erro-txt" type="button" data-tira>Remover</button></div>
+    <div class="duas"><label>Nome<input data-k="nome" maxlength="60" required value="${esc(p.nome)}"></label><label>Preço (R$), pago uma vez<input data-k="preco" inputmode="decimal" value="${emTexto(p.preco)}"></label></div>
+    <label>Texto da página<textarea data-k="texto" maxlength="600">${esc(p.texto)}</textarea></label>
+    <div><b>Cursos do pacote</b>${cs.map(c => `<label class="marca-ok"><input type="checkbox" data-curso="${esc(c.id)}" ${p.cursos?.includes(c.id) ? 'checked' : ''}>${esc(c.titulo)}${temPreco(c.preco) ? `, ${reais(c.preco)}` : ''}</label>`).join('')}</div>
     <label class="marca-ok"><input type="checkbox" data-k="ativo" ${p.ativo ? 'checked' : ''}>Mostrar no site</label></div>`;
   return { html: `<div class="painel"><h1>Site e planos</h1><form class="pilha" id="fs" style="max-width:760px"><h2>Primeira tela</h2>
     <label>Título<input name="titulo" maxlength="80" value="${esc(s?.titulo)}" placeholder="Aprenda jogando. Zere de verdade."></label><label>Texto<textarea name="subtitulo" maxlength="300" placeholder="Em branco, usa o texto padrão do site.">${esc(s?.subtitulo)}</textarea></label>
@@ -401,6 +418,8 @@ async function site() {
     <div class="duas"><label>CPF ou CNPJ<input name="documento" maxlength="40" value="${esc(s?.documento)}"></label><label>Endereço com cidade, estado e CEP<input name="endereco" maxlength="200" value="${esc(s?.endereco)}"></label></div>
     <h2>Planos</h2><p>Um plano aparece no site quando está marcado para mostrar e tem preço. Quem assina escolhe a pessoa e o curso de cada vaga. Mudar um plano não muda quem já assinou: vale na próxima liberação.</p><label class="marca-ok"><input type="checkbox" name="vendas" ${s?.vendas ? 'checked' : ''}>Vendas abertas (sem isto, os preços aparecem com o aviso de que as vendas ainda não abriram)</label><label style="max-width:460px">Curso avulso: até quantas parcelas sem juros (1 = não mostrar)<input name="semJuros" type="number" min="1" max="11" required value="${esc(s?.semJuros ?? 5)}"></label><p class="fino">Só o texto do site. Ele aparece quando as vendas abrirem, e precisa ser igual ao que estiver configurado na empresa de pagamento.</p><label style="max-width:460px">InfiniteTag que recebe os pagamentos<input name="infinitetag" maxlength="60" pattern="\\$?[A-Za-z0-9._\\-]+" placeholder="$seu-nome" value="${s?.infinitetag ? '$' + esc(s.infinitetag) : ''}"></label><p class="fino">Com ela, os botões de compra abrem o pagamento da InfinitePay com o preço daqui. Um link de pagamento próprio, no curso ou no plano, vale mais. Nunca cole aqui uma chave de API.</p>${s?.infinitetag ? '<div><button class="btn claro peq" type="button" id="testaPag">Testar com R$ 1,00</button></div>' : ''}<div class="pilha" id="planosEd">${ps.map(quadro).join('')}</div>
     <div class="linha"><button class="btn claro peq" type="button" id="maisPlano">Adicionar plano</button></div>
+    <h2>Pacotes de cursos</h2><p>Vários cursos numa compra só, para sempre. O site mostra a economia sozinho, pelos preços de hoje de cada curso.</p><div class="pilha" id="pacotesEd">${Object.entries(pacotes).map(([id, x]) => ({ id, ...x })).sort((a, b) => a.ordem - b.ordem).map(quadroPac).join('')}</div>
+    <div class="linha"><button class="btn claro peq" type="button" id="maisPacote">Adicionar pacote</button></div>
     <div><button class="btn">Salvar</button></div></form></div>`,
   liga: () => {
     if ($('#testaPag')) $('#testaPag').onclick = e => acao(e.currentTarget, async () => {
@@ -408,15 +427,22 @@ async function site() {
       location.href = await criarPagamento(limparTag(s.infinitetag), 'teste-' + crypto.randomUUID(), 'Teste da Zerei', 1, 'admin.html');
     });
     $('#maisPlano').onclick = () => { $('#planosEd').insertAdjacentHTML('beforeend', quadro({ id: 'p' + crypto.randomUUID().slice(0, 8), nome: '', cursos: 2, pessoas: 1, periodo: 'mensal' })); $('.plano-ed:last-child input').focus(); };
+    $('#maisPacote').onclick = () => { $('#pacotesEd').insertAdjacentHTML('beforeend', quadroPac({ id: 'pacote-' + crypto.randomUUID().slice(0, 8), nome: '' })); $('.pacote-ed:last-child input').focus(); };
+    $('#pacotesEd').onclick = e => { if ('tira' in e.target.dataset) e.target.closest('.pacote-ed').remove(); };
     $('#planosEd').onclick = e => { if ('tira' in e.target.dataset) e.target.closest('.plano-ed').remove(); };
     $('#fs').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
       const d = new FormData(e.target), l = fb.writeBatch(db), t = k => d.get(k).trim(), itens = {};
       $$('.plano-ed').forEach((q, i) => { const v = k => $(`[data-k=${k}]`, q), x = k => v(k).value.trim();
         itens[q.dataset.id] = { nome: x('nome'), cursos: Math.max(0, Math.min(20, Math.round(+x('cursos')) || 0)), pessoas: Math.max(1, Math.min(20, Math.round(+x('pessoas')) || 1)), periodo: x('periodo'), preco: numero(x('preco')), linkPagamento: x('linkPagamento'), texto: x('texto'), ativo: v('ativo').checked, ordem: i }; });
       if (Object.values(itens).some(x => x.ativo && !x.preco)) return aviso('Um plano que aparece no site precisa de preço.', true);
+      const pacs = {};
+      $$('.pacote-ed').forEach((q, i) => { const v = k => $(`[data-k=${k}]`, q);
+        pacs[q.dataset.id] = { nome: v('nome').value.trim(), texto: v('texto').value.trim(), preco: numero(v('preco').value), cursos: $$('[data-curso]:checked', q).map(x => x.dataset.curso), ativo: v('ativo').checked, ordem: i }; });
+      if (Object.values(pacs).some(x => x.ativo && (!x.preco || x.cursos.length < 2))) return aviso('Um pacote que aparece no site precisa de preço e de pelo menos dois cursos.', true);
       if (d.has('vendas') && !['contato', 'vendedor', 'documento', 'endereco'].every(t)) return aviso('Para abrir as vendas, preencha o e-mail de contato e os dados de quem vende.', true);
       l.set(fb.doc(db, 'config', 'site'), { vendedor: t('vendedor'), documento: t('documento'), endereco: t('endereco'), titulo: t('titulo'), subtitulo: t('subtitulo'), contato: t('contato'), emissor: t('emissor'), vendas: d.has('vendas'), infinitetag: limparTag(d.get('infinitetag')), semJuros: Math.max(1, Math.min(11, Math.round(+d.get('semJuros')) || 1)) });
       l.set(fb.doc(db, 'config', 'planos'), { itens });
+      l.set(fb.doc(db, 'config', 'pacotes'), { itens: pacs });
       await l.commit();
       aviso('Site atualizado.');
     }); };

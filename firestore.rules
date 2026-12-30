@@ -112,9 +112,11 @@ service cloud.firestore {
         let curso = get(/databases/$(db)/documents/cursos/$(c.curso)).data;
         let caminho = /databases/$(db)/documents/usuarios/$(request.auth.uid)/progresso/$(c.curso);
         let prova = get(caminho).data.modulos[curso.certificado.modulo];
-        return c.keys().hasOnly(['nome', 'curso', 'titulo', 'horas', 'nota', 'emitidoEm'])
+        return c.keys().hasOnly(['nome', 'cpf', 'curso', 'titulo', 'horas', 'nota', 'emitidoEm'])
           && codigo.matches('[A-Z2-9]{12}')
           && c.nome is string && c.nome.size() >= 3 && c.nome.size() <= 80
+          // Só a versão escondida do CPF: o documento abre para qualquer pessoa com o código.
+          && (!('cpf' in c) || (c.cpf is string && c.cpf.matches('[*]{3}[.][0-9]{3}[.][0-9]{3}-[*]{2}')))
           && curso.certificado.ativo == true
           && c.titulo == curso.titulo && c.horas == curso.certificado.horas
           && prova.concluido == true && c.nota == prova.nota
@@ -236,7 +238,8 @@ service cloud.firestore {
         let a = get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data;
         let limite = request.time - duration.value(7, 'd');
         return (a.get(['cursos', item, 'origem'], '') == 'compra' && a.cursos[item].desde > limite)
-          || (a.get(['assinatura', 'plano'], '') == item && a.get(['assinatura', 'desde'], timestamp.value(0)) > limite);
+          || (a.get(['assinatura', 'plano'], '') == item && a.get(['assinatura', 'desde'], timestamp.value(0)) > limite)
+          || a.get(['pacotes', item, 'desde'], timestamp.value(0)) > limite;
       }
       function pedidoOk() {
         let p = request.resource.data;
@@ -249,6 +252,7 @@ service cloud.firestore {
           && (
             (p.tipo in ['curso', 'aviso'] && exists(/databases/$(db)/documents/cursos/$(p.item)))
             || (p.tipo == 'plano' && get(/databases/$(db)/documents/config/planos).data.itens[p.item].ativo == true)
+            || (p.tipo == 'pacote' && get(/databases/$(db)/documents/config/pacotes).data.itens[p.item].ativo == true)
             || (p.tipo == 'cancelar' && get(/databases/$(db)/documents/acessos/$(request.auth.uid)).data.assinatura.plano == p.item)
             || (p.tipo == 'reembolso' && noPrazo(p.item))
           );
@@ -259,7 +263,7 @@ service cloud.firestore {
         && resource.data.status != 'novo' && pedidoOk();
       // Na volta do pagamento, o comprador só anota os códigos que o admin vai conferir na InfinitePay.
       allow update: if logado() && resource.data.uid == request.auth.uid
-        && resource.data.status == 'novo' && resource.data.tipo in ['curso', 'plano']
+        && resource.data.status == 'novo' && resource.data.tipo in ['curso', 'plano', 'pacote']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pagamento'])
         && request.resource.data.pagamento.keys().hasOnly(['slug', 'transacao'])
         && request.resource.data.pagamento.slug is string && request.resource.data.pagamento.slug.size() <= 100

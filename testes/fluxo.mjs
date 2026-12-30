@@ -100,7 +100,7 @@ try {
 
   // Visitante
   const v = await pessoa();
-  await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('text=ou 5x de R$ 239,50 sem juros'); await v.waitForSelector('#planos:not([hidden])');
+  await v.goto(B); await v.waitForSelector('.curso h3'); await v.waitForSelector('text=No cartão, em 5x de R$ 239,50 sem juros'); await v.waitForSelector('#planos:not([hidden])');
   assert.match(await v.textContent('.curso .valor'), /1\.197,50/);
   for (const t of ['70', '4']) { await v.click(`.op:text-is("${t}")`); await v.click('text=Próxima pergunta'); } await v.click('text=3 horas'); await v.waitForSelector('text=Ainda não'); await v.click('text=10 segundos'); await v.click('text=Ver o resultado'); await v.waitForSelector('text=Você zerou a fase 0'); await v.waitForSelector('#listaPlanos .btn'); await foto(v, 'vitrine');
   await v.setViewportSize({ width: 980, height: 700 });
@@ -115,6 +115,7 @@ try {
   await al.waitForSelector('text=Sua estante ainda está vazia'); await foto(al, 'aluno-vazio'); await semRolagem(al, 'meus cursos');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.reload();
   await al.waitForSelector('a.no'); await foto(al, 'aluno-curso'); await semRolagem(al, 'curso');
+  await al.waitForSelector('a.btn:has-text("Jogar um módulo grátis")'); assert.equal(await al.locator('a.no').count(), 1); // sem comprar, só o módulo 1 abre
   await al.click('a.no');
   await al.frameLocator('iframe').locator('text=fase rodando').waitFor();
   const m2 = await al.evaluate(async () => { const b = await import('./js/base.js'); const c = await b.ler('cursos', 'excel-do-zero-ao-avancado'); try { await b.ler('cursos', c.id, 'conteudo', c.modulos[1].id); return 'abriu'; } catch (e) { return e.code; } });
@@ -159,9 +160,9 @@ try {
   await adm.goto(B + 'admin.html#curso/excel-do-zero-ao-avancado'); await adm.waitForSelector('#varios');
   await adm.setInputFiles('#varios', '/tmp/modulo-1.html'); await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
   await al.click('.lista li:nth-child(1) .btn'); await q.locator('#b').click(); await voltar();
-  await al.fill('#cnome', 'Ana Lima de Souza'); await foto(al, 'aluno-zerou'); await al.click('#cert .btn'); await al.click('dialog [value=sim]');
+  await al.fill('#cnome', 'Ana Lima de Souza'); await al.fill('#ccpf', '111.111.111-11'); await al.click('#cert .btn'); await toast(al, 'CPF não confere'); await al.fill('#ccpf', '529.982.247-25'); await foto(al, 'aluno-zerou'); await al.click('#cert .btn'); await al.waitForSelector('.confere:has-text("***.982.247-**")'); await al.waitForSelector('.confere:has-text("40 horas")'); await al.screenshot({ path: FOTOS + '/revisar.png' }); await al.click('dialog [value=nao]'); assert.equal(await al.inputValue('#cnome'), 'Ana Lima de Souza'); await al.click('#cert .btn'); await al.click('dialog [value=sim]');
   await al.waitForURL(/certificado\.html/); await al.waitForSelector('text=Certificado válido'); await foto(al, 'certificado-celular'); await semRolagem(al, 'certificado');
-  await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await foto(v, 'certificado');
+  await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await v.waitForSelector('text=CPF ***.982.247-**'); await v.waitForSelector('.grade:has-text("Fase 3")'); assert.ok(!(await v.content()).includes('529.982')); await foto(v, 'certificado');
   await v.pdf({ path: FOTOS + '/certificado.pdf', preferCSSPageSize: true, printBackground: true });
   await v.goto(B + 'certificado.html?c=AAAABBBBCCCC'); await v.waitForSelector('text=Nenhum certificado com esse código');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.click('[data-modo=caminho]'); await al.waitForSelector('.chegada:not(.fechado)'); await foto(al, 'caminho-zerado'); await al.click('[data-modo=lista]'); await al.waitForSelector('.lista');
@@ -235,6 +236,27 @@ try {
   await adm.reload(); await adm.click('li:has-text("ana@") [data-sim]:has-text("Já devolvi")'); await adm.click('dialog [value=sim]'); await toast(adm, 'Acesso encerrado');
   assert.deepEqual(await al.evaluate(async () => { const b = await import('./js/base.js'); return Object.keys((await b.ler('acessos', b.auth.currentUser.uid)).cursos); }), []);
   // Checkout da InfinitePay, com respostas simuladas: o aluno paga menos do que o preço, e o admin é avisado; depois paga certo
+  // Pacote: o painel cria, a página mostra a economia, uma compra libera os dois e o reembolso tira só o que veio nele
+  await adm.evaluate(async EX => { const b = await import('./js/base.js'), c = await b.ler('cursos', EX); delete c.id;
+    for (const n of ['a', 'b']) await b.fb.setDoc(b.fb.doc(b.db, 'cursos', 'extra-' + n), { ...c, titulo: 'Extra ' + n.toUpperCase(), pro: null, preco: 100, noPlano: false, ordem: 90 }); }, EX);
+  await adm.goto(B + 'admin.html#cursos'); await adm.goto(B + 'admin.html#site'); await adm.click('#maisPacote'); await adm.fill('.pacote-ed [data-k=nome]', 'Dois em um'); await adm.check('.pacote-ed [data-k=ativo]');
+  await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'precisa de preço'); await adm.fill('.pacote-ed [data-k=preco]', '150'); for (const n of ['a', 'b']) await adm.check(`.pacote-ed [data-curso=extra-${n}]`);
+  await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado'); await adm.locator('.pacote-ed').screenshot({ path: FOTOS + '/admin-pacote.png' });
+  await w.setViewportSize({ width: 1200, height: 850 }); await w.goto(B); await w.waitForSelector('.curso:has-text("Dois em um"):has-text("Separados, R$ 200,00. Você economiza R$ 50,00.")'); await foto(w, 'vitrine-pacote'); await w.setViewportSize({ width: 390, height: 850 }); await foto(w, 'vitrine-pacote-celular'); await semRolagem(w, 'vitrine com pacote');
+  const cli = await pessoa(390); await criar(cli, 'Carla Dias', 'carla@teste.com');
+  const cid = await cli.evaluate(async () => (await import('./js/base.js')).auth.currentUser.uid), acessos = () => adm.evaluate(async id => (await import('./js/base.js')).ler('acessos', id), cid);
+  await adm.evaluate(async id => { const b = await import('./js/base.js'); await b.fb.setDoc(b.fb.doc(b.db, 'acessos', id), { cursos: { 'extra-a': { origem: 'compra', desde: b.fb.Timestamp.now() } } }); }, cid);
+  await cli.goto(B + 'membros.html#vitrine'); await cli.reload(); await cli.click('.curso:has-text("Dois em um")'); await cli.waitForSelector('text=Você já tem Extra A'); await cli.waitForSelector('text=em 5x de R$ 30,00'); await foto(cli, 'pacote'); await semRolagem(cli, 'pacote');
+  await cli.click('#levar'); await cli.click('dialog [value=sim]'); await toast(cli, 'Pedido registrado');
+  const libera = async t => { await adm.goto(B + 'admin.html#cursos'); await adm.goto(B + 'admin.html#pedidos'); await adm.click(`li:has-text("carla@"):has-text("${t}") [data-sim]`); if (t.includes('dinheiro')) await adm.click('dialog [value=sim]'); await adm.waitForFunction(() => ![...document.querySelectorAll('li')].some(l => l.textContent.includes('carla@') && l.querySelector('[data-sim]'))); };
+  await libera('quer comprar o pacote: Dois em um'); let ac = await acessos(); assert.equal(ac.cursos['extra-a'].origem, 'compra'); assert.equal(ac.cursos['extra-b'].pacote, Object.keys(ac.pacotes)[0]);
+  await adm.goto(B + 'admin.html#alunos'); await adm.click('li:has-text("carla@") [data-u]'); await adm.click('#dal .btn:not(.claro)'); await toast(adm, 'Acesso atualizado'); assert.ok((await acessos()).pacotes); // salvar o aluno não esquece o pacote
+  await cli.goto(B + 'membros.html#cursos'); await cli.reload(); await cli.waitForSelector('text=Extra B'); await cli.goto(B + 'membros.html#assinatura'); await cli.waitForSelector('text=Compra de pacote'); await foto(cli, 'pacote-assinatura');
+  await cli.click('li:has-text("Dois em um") [data-devolve]'); await cli.click('dialog [value=sim]'); await cli.waitForSelector('li:has-text("Dois em um"):has-text("Pedido em análise")');
+  await libera('quer o dinheiro de volta: Dois em um'); ac = await acessos(); assert.deepEqual(Object.keys(ac.cursos), ['extra-a']); assert.deepEqual(ac.pacotes, {});
+  // Modelo do certificado, sem emitir nada
+  await adm.goto(B + 'certificado.html?modelo=' + EX); await adm.waitForSelector('text=Modelo, sem validade'); await foto(adm, 'modelo');
+  await adm.evaluate(async () => { const b = await import('./js/base.js'); for (const n of ['a', 'b']) await b.fb.deleteDoc(b.fb.doc(b.db, 'cursos', 'extra-' + n)); await b.fb.deleteDoc(b.fb.doc(b.db, 'config', 'pacotes')); });
   await adm.goto(B + 'admin.html#site'); await adm.fill('[name=infinitetag]', '$zerei-teste'); await adm.click('#fs .btn:has-text("Salvar")'); await toast(adm, 'Site atualizado');
   let pedido, pago = 100;
   for (const p of [rui, adm]) {

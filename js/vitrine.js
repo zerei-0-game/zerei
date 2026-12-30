@@ -1,5 +1,6 @@
 import { $, $$, esc, quemVende, ler, cursosDaVitrine, lerEstilos, usuario, capa, preco, parcelas } from './base.js';
 import { desenho } from './pixel.js';
+import { pacotesAbertos, cartaoPacote } from './pacotes.js';
 import { fase0 } from './fase0.js';
 import { usarTema } from './ajustes.js';
 import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO } from './plano.js';
@@ -24,10 +25,10 @@ ler('config', 'site').then(s => {
   if (quemVende(s)) { $('#vendedor').textContent = 'Vendido por ' + quemVende(s) + '.'; $('#vendedor').hidden = false; }
 }).catch(console.error);
 
-usuario.then(u => u && lerEstilos(u).catch(console.error)).then(() => Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null)])).then(([cs, site]) => {
-  $('#lista').innerHTML = cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
+usuario.then(u => u && lerEstilos(u).catch(console.error)).then(() => Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null), ler('config', 'pacotes').catch(() => null)])).then(([cs, site, pac]) => {
+  $('#lista').innerHTML = pacotesAbertos(pac, cs).map(x => cartaoPacote(x, cs, 'membros.html', 'Conhecer', site?.vendas ? '' : `<span class="fino">${VENDAS}</span>`)).join('') + cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
     <div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>
-    ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div>${c.status === 'em_breve' ? `<span class="fino">${VENDAS}</span>` : ''}${parcelas(c, site) ? `<span class="fino">No cartão, ${parcelas(c, site)}</span>` : ''}</div></a>`).join('')
+    ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos${c.modulos[0].gratis ? ', o primeiro é grátis' : ''}</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div>${c.status === 'em_breve' ? `<span class="fino">${VENDAS}</span>` : ''}${parcelas(c, site) ? `<span class="fino">No cartão, ${parcelas(c, site).replace('ou ', 'em ')}</span>` : ''}</div></a>`).join('')
     || '<p>Os primeiros cursos estão chegando.</p>';
 }).catch(e => { console.error(e); $('#lista').innerHTML = '<p>Não deu para carregar os cursos. Atualize a página.</p>'; });
 

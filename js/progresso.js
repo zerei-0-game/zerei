@@ -108,10 +108,10 @@ export function resumoDoCurso(c, p) {
   return { parte, zerado: ms.length > 0 && zerados === ms.length && ms.some(m => m.id === c.certificado?.modulo), dito: `${zerados} de ${ms.length} ${ms.length === 1 ? 'módulo zerado' : 'módulos zerados'}` };
 }
 
-export async function emitirCertificado(u, c, p, nome) {
+export async function emitirCertificado(u, c, p, nome, cpf) {
   const AZ = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codigo = [...crypto.getRandomValues(new Uint8Array(12))].map(b => AZ[b % 32]).join('');
   const l = fb.writeBatch(db);
-  l.set(fb.doc(db, 'certificados', codigo), { nome, curso: c.id, titulo: c.oficial || c.titulo, horas: c.certificado.horas, nota: p.modulos[c.certificado.modulo].nota, emitidoEm: fb.serverTimestamp() });
+  l.set(fb.doc(db, 'certificados', codigo), { nome, ...(cpf ? { cpf } : {}), curso: c.id, titulo: c.oficial || c.titulo, horas: c.certificado.horas, nota: p.modulos[c.certificado.modulo].nota, emitidoEm: fb.serverTimestamp() });
   l.update(fb.doc(db, 'usuarios', u.uid, 'progresso', c.id), { certificado: codigo, atualizadoEm: fb.serverTimestamp() });
   await l.commit();
   return codigo;

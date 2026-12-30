@@ -9,6 +9,7 @@ const REGRA_TROCA = 'Escolheu errado? Dá para trocar uma vez nos primeiros 7 di
 export function reembolsaveis(acesso) {
   const a = acesso.assinatura, l = Object.entries(acesso.cursos || {}).filter(([, x]) => x.origem === 'compra').map(([item, x]) => ({ item, desde: x.desde }));
   if (a?.plano && a.desde) l.push({ item: a.plano, desde: a.desde, plano: true });
+  for (const [item, x] of Object.entries(acesso.pacotes || {})) l.push({ item, desde: x.desde, pacote: true });
   return l.map(x => ({ ...x, fim: x.desde.toMillis() + SETE })).filter(x => x.fim > Date.now());
 }
 const POR = { mensal: 'por mês', anual: 'por ano' };

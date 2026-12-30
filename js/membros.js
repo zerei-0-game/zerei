@@ -2,6 +2,8 @@ import { $, $$, esc, reais, data, fb, auth, db, ler, lista, lerCurso, lerEstilos
 import { abrirProgresso, ligarJogo, resumoDoCurso, emitirCertificado, abertos, proxima } from './progresso.js';
 import { planosAbertos, cartaoPlano, VENDAS, REEMBOLSO, reembolsaveis, lerVagas, guardarPasses, quadroVagas } from './plano.js';
 import { cena } from './pixel.js';
+import { pacotesAbertos, cursosDoPacote, cartaoPacote, capasDoPacote, ditoEconomia } from './pacotes.js';
+import { mascararCpf, cpfValido } from './cpf.js';
 import { usaCaminho, caminho } from './caminho.js';
 import { lerVinculos, supervisionado, gravarBoletim, cronometro, telaFamilia } from './familia.js';
 import { limparTag, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir } from './pagamento.js';
@@ -12,7 +14,7 @@ const u = await usuario;
 if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('membros.html' + location.search + location.hash));
 else iniciar().catch(e => { console.error(e); tela.innerHTML = '<div class="painel"><h1>Não deu para abrir</h1><p>Confira sua internet e atualize a página.</p></div>'; });
 
-let acesso, admin, planos, site, fam = { filhos: [], resps: [] }, vagas = { dou: [], tenho: [] };
+let acesso, admin, planos, site, pacotes, fam = { filhos: [], resps: [] }, vagas = { dou: [], tenho: [] };
 const agora = () => Date.now();
 const assinante = () => (acesso.assinatura?.ate?.toMillis() || 0) > agora();
 const meu = c => c.id in (acesso.cursos || {});
@@ -25,11 +27,11 @@ async function carregarVagas() { vagas = await lerVagas(u); await guardarPasses(
 
 async function iniciar() {
   const ref = fb.doc(db, 'usuarios', u.uid);
-  const [perfil, a, adm, p, s, cfg] = await Promise.all([ler('usuarios', u.uid), ler('acessos', u.uid), ehAdmin(u), ler('config', 'planos'), ler('config', 'site'), lerAjustes(u)]);
+  const [perfil, a, adm, p, s, cfg, pac] = await Promise.all([ler('usuarios', u.uid), ler('acessos', u.uid), ehAdmin(u), ler('config', 'planos'), ler('config', 'site'), lerAjustes(u), ler('config', 'pacotes').catch(() => null)]);
   // Se a supervisão não carregar, o resto do site continua.
   fam = await lerVinculos(u).catch(e => { console.error(e); return fam; });
   if (!perfil) await fb.setDoc(ref, { nome: (u.displayName || '').slice(0, 80), email: u.email, criadoEm: fb.serverTimestamp() });
-  acesso = a || {}; admin = adm; planos = p || {}; site = s || {};
+  acesso = a || {}; admin = adm; planos = p || {}; site = s || {}; pacotes = pac || {};
   await carregarVagas().catch(console.error);
   await lerEstilos(u).catch(console.error);
   aplicarTema(cfg.geral, cfg.semIdade);
@@ -63,7 +65,7 @@ async function rota() {
   $$('dialog.ajustes').forEach(d => d.remove());
   await fecha?.();
   if (n !== vez) return;
-  const f = { cursos: meus, vitrine, assinatura, conta, familia: () => familia(id, mod), ajustes: () => ajustes(id), curso: () => mod ? jogar(id, mod) : curso(id) }[t] || meus;
+  const f = { cursos: meus, vitrine, assinatura, conta, familia: () => familia(id, mod), ajustes: () => ajustes(id), curso: () => mod ? jogar(id, mod) : curso(id), pacote: () => pacote(id) }[t] || meus;
   try {
     const depois = await f();
     if (n !== vez) return;
@@ -77,7 +79,7 @@ async function rota() {
 }
 
 const barra = (parte, dito) => `<div class="barra-prog" role="img" aria-label="${esc(dito)}"><i style="width:${Math.round(parte * 100)}%"></i></div>`;
-const quantos = c => c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos${c.modulos.some(m => m.gratis) ? ', com fase grátis' : ''}</span>` : '';
+const quantos = c => c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos${c.modulos.some(m => m.gratis) ? ', com módulo grátis' : ''}</span>` : '';
 const cartao = (c, texto, p, verbo = 'Abrir') => `<a class="curso" href="#curso/${esc(c.id)}">${capa(c)}<div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>${p ? (r => barra(r.parte, r.dito) + `<span class="fino">${r.dito}</span>`)(resumoDoCurso(c, p)) : quantos(c)}<div class="pe"><b class="valor">${esc(texto)}</b><span class="btn peq">${p ? 'Continuar' : verbo}</span></div></div></a>`;
 const meusPedidos = () => lista(fb.query(fb.collection(db, 'pedidos'), fb.where('uid', '==', u.uid)));
 
@@ -106,8 +108,22 @@ async function vitrine() {
   const [cs, peds] = await Promise.all([cursosDaVitrine(), meusPedidos()]);
   const naLista = c => peds.some(p => p.tipo === 'aviso' && p.item === c.id && p.status === 'novo');
   const grupos = [['Para jogar agora', cs.filter(c => pode(c) || c.status === 'publicado')], ['Em produção', cs.filter(c => !pode(c) && c.status !== 'publicado')]].filter(g => g[1].length);
-  return { html: `<div class="painel"><h1>Vitrine</h1>${grupos.map(([t, l]) => `<section class="pilha"><h2>${t}</h2><div class="cartoes">${l.map(c => cartao(c, pode(c) ? 'Liberado' : naLista(c) ? 'Você está na lista' : preco(c), null, pode(c) ? 'Jogar' : 'Conhecer')).join('')}</div></section>`).join('') || '<p>Os primeiros cursos estão chegando.</p>'}
+  const juntos = pacotesAbertos(pacotes, cs).filter(x => !acesso.pacotes?.[x.id]); // quem já comprou não precisa ver de novo
+  return { html: `<div class="painel"><h1>Vitrine</h1>${juntos.length ? `<section class="pilha"><h2>Cursos juntos, com desconto</h2><div class="cartoes">${juntos.map(x => cartaoPacote(x, cs)).join('')}</div></section>` : ''}${grupos.map(([t, l]) => `<section class="pilha"><h2>${t}</h2><div class="cartoes">${l.map(c => cartao(c, pode(c) ? 'Liberado' : naLista(c) ? 'Você está na lista' : preco(c), null, pode(c) ? 'Jogar' : 'Conhecer')).join('')}</div></section>`).join('') || '<p>Os primeiros cursos estão chegando.</p>'}
     <div class="vem"><h3>Outros cursos vêm aí</h3><p>Os próximos aparecem aqui assim que forem anunciados.</p></div></div>` };
+}
+
+async function pacote(id) {
+  const [cs, peds] = await Promise.all([cursosDaVitrine(), meusPedidos()]), x = pacotesAbertos(pacotes, cs).find(x => x.id === id);
+  if (!x) return { html: '<div class="painel"><h1>Pacote não encontrado</h1><a href="#vitrine">Voltar para a vitrine</a></div>' };
+  const l = cursosDoPacote(x, cs), tem = l.filter(meu), analise = peds.some(p => p.tipo === 'pacote' && p.item === id && p.status === 'novo');
+  const parc = parcelas({ status: 'publicado', preco: x.preco }, site);
+  const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(x.nome)}</h1><p>${esc(x.texto || `${l.length} cursos numa compra só. Você paga uma vez, e todos ficam seus.`)}</p>
+    <div class="linha">${tem.length === l.length ? '<span class="selo on">Você já tem estes cursos</span>' : `<b class="valor-g">${reais(x.preco)}</b>${analise ? '<span class="selo breve">Pedido em análise</span>' : ''}${site.vendas ? '<button class="btn" id="levar">Comprar o pacote</button>' : `<span class="selo">${VENDAS}</span>`}`}</div>
+    ${ditoEconomia(x, cs) ? `<p>${esc(ditoEconomia(x, cs))}</p>` : ''}${parc ? `<p>No cartão, ${parc.replace('ou ', 'em ')}</p>` : ''}${tem.length && tem.length < l.length ? `<p>Você já tem ${esc(tem.map(c => c.titulo).join(', '))}. Veja se ainda vale a pena levar o pacote.</p>` : ''}<p class="fino">${REEMBOLSO} O reembolso é do pacote inteiro.</p></div>
+    <div style="box-shadow:var(--moldura);margin:4px">${capasDoPacote(x, cs)}</div></div>
+    <div class="pilha"><h2>O que vem no pacote</h2><div class="cartoes">${l.map(c => cartao(c, meu(c) ? 'Você já tem' : `Avulso, ${preco(c)}`, null, 'Ver o curso')).join('')}</div></div></div>`;
+  return { html, liga: () => { if ($('#levar')) $('#levar').onclick = e => acao(e.currentTarget, () => comprar('pacote', id, x.nome, '', x.preco)); } };
 }
 
 async function curso(id) {
@@ -117,6 +133,7 @@ async function curso(id) {
   const prox = livre && proxima(c, p);
   const botao = livre ? (prox ? `<a class="btn" href="#curso/${esc(c.id)}/${esc(prox.id)}">${p ? 'Continuar' : 'Começar'}: ${esc(prox.titulo)}</a>` : '') : breve ? '<button class="btn" id="pede">Quero saber quando sair</button>'
     : temPreco(c.preco) ? `<button class="btn" id="pede">Comprar por ${reais(c.preco)}</button>` : '';
+  const provar = !livre && mods.find(m => m.gratis && m.temConteudo), amostra = provar ? `<a class="btn claro" href="#curso/${esc(c.id)}/${esc(provar.id)}">${p?.modulos?.[provar.id]?.concluido ? 'Rever o módulo grátis' : p?.modulos?.[provar.id] ? 'Continuar o módulo grátis' : 'Jogar um módulo grátis'}</a>` : '';
   const linha = (m, i) => {
     const tem = m.temConteudo && (livre || m.gratis), abre = tem && (ab[i] || rev), testa = tem && !abre && livre && m.teste, f = p?.modulos?.[m.id];
     const verbo = f?.concluido ? 'Rever' : f?.feitas ? 'Continuar' : livre ? 'Jogar' : 'Jogar grátis';
@@ -126,10 +143,10 @@ async function curso(id) {
   };
   const cert = !c.certificado?.ativo || !livre ? '' : p?.certificado
     ? `<div class="vazio"><h2>Você zerou este curso!</h2><a class="btn" href="certificado.html?c=${esc(p.certificado)}">Ver meu certificado</a></div>`
-    : r.zerado ? `<form class="vazio" id="cert"><h2>Você zerou este curso!</h2><p>Confira seu nome completo. Depois de emitido, ele não muda.</p><label style="width:100%;max-width:460px">Nome no certificado<input id="cnome" minlength="3" maxlength="80" required autocomplete="name" value="${esc(u.displayName)}"></label><button class="btn">Emitir certificado</button></form>`
+    : r.zerado ? `<form class="vazio" id="cert"><h2>Você zerou este curso!</h2><p>Preencha os dados do seu certificado. Você confere tudo antes de emitir.</p><label style="width:100%;max-width:460px">Nome completo, como no documento<input id="cnome" minlength="3" maxlength="80" required autocomplete="name" value="${esc(u.displayName)}"></label><label style="width:100%;max-width:460px">CPF (opcional)<input id="ccpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></label><p class="fino">O CPF ajuda uma empresa ou escola a confirmar que o certificado é seu. Só os seis números do meio aparecem e ficam guardados. O número completo não sai deste aparelho.</p><button class="btn">Revisar e emitir</button></form>`
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>${p && mods.length ? barra(r.parte, r.dito) + `<span>${r.dito}</span>` : ''}
-    <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b class="valor-g">${esc(preco(c))}</b>`}${!livre && breve ? `<span class="selo">${VENDAS}</span>` : ''}${botao}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
+    <div class="linha">${livre ? '<span class="selo on">Liberado para você</span>' : `<b class="valor-g">${esc(preco(c))}</b>`}${!livre && breve ? `<span class="selo">${VENDAS}</span>` : ''}${botao}${amostra}${livre && c.opcoes?.length ? `<a href="#ajustes/${esc(c.id)}">Configurações do curso</a>` : ''}</div>
     ${!livre && c.noPlano && planosAbertos(planos).length ? '<a href="#assinatura">Também entra na assinatura</a>' : ''}${!livre && parcelas(c, site) ? `<p>No cartão, ${parcelas(c, site).replace('ou ', 'em ')}</p>` : ''}${!livre && temPreco(c.preco) ? `<p class="fino">${REEMBOLSO}</p>` : ''}</div>
     <div style="box-shadow:var(--moldura);margin:4px">${capa(c)}</div></div>
     ${mods.length ? `<div class="pilha"><div class="linha entre"><h2>Módulos</h2><div class="modos" role="group" aria-label="Como ver os módulos"><button data-modo="caminho" aria-pressed="${trilha}">Caminho</button><button data-modo="lista" aria-pressed="${!trilha}">Lista</button></div></div>${livre && mods.some(m => m.teste) ? '<p>Cada módulo abre quando você zera o anterior. Já sabe o assunto? Acerte 80% do teste e pule para ele.</p>' : ''}${admin ? `<label class="marca-ok"><input type="checkbox" id="rev" ${rev ? 'checked' : ''}>Abrir todos os módulos para revisar (só o admin vê)</label>` : ''}${trilha ? caminho(c, p, livre, rev) : `<div class="caixa"><ol class="lista">${mods.map(linha).join('')}</ol></div>`}</div>` : ''}${cert}</div>`;
@@ -139,12 +156,24 @@ async function curso(id) {
     $$('[data-fechado]').forEach(b => b.onclick = () => aviso(b.dataset.fechado));
     if ($('#pede')) $('#pede').onclick = e => acao(e.currentTarget, () => breve ? avisar(c) : comprar('curso', c.id, c.titulo, c.linkPagamento, c.preco));
     if ($('#cert')) $('#cert').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
-      const nome = $('#cnome').value.trim().replace(/\s+/g, ' ');
-      if (!await perguntar('Emitir com este nome?', nome, 'Emitir')) return;
-      location.href = 'certificado.html?c=' + await emitirCertificado(u, c, p, nome);
+      const nome = $('#cnome').value.trim().replace(/\s+/g, ' '), cpf = $('#ccpf').value.trim();
+      if (!/\S \S/.test(nome)) return aviso('Escreva o nome completo, com sobrenome.', true);
+      if (cpf && !cpfValido(cpf)) return aviso('Este CPF não confere. Corrija ou deixe em branco.', true);
+      const dados = [['Nome', nome], ['CPF', cpf ? mascararCpf(cpf) : 'Não vai aparecer'], ['Curso', c.pro?.titulo || c.oficial || c.titulo], ['Carga horária', `${c.certificado.horas} horas`], ['Nota final', `${p.modulos[c.certificado.modulo]?.nota ?? 0} de 100`]];
+      if (!await revisar(dados)) return;
+      location.href = 'certificado.html?c=' + await emitirCertificado(u, c, p, nome, cpf ? mascararCpf(cpf) : '');
     }); };
   } };
 }
+
+// Última conferência: o certificado não muda depois de emitido.
+const revisar = dados => new Promise(ok => {
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form method="dialog"><h2>Está tudo certo?</h2><dl class="confere">${dados.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p>Depois de emitido, o certificado não muda.</p><div class="acoes"><button class="btn claro" value="nao">Corrigir</button><button class="btn" value="sim">Emitir certificado</button></div></form>`;
+  d.onclose = () => { ok(d.returnValue === 'sim'); d.remove(); };
+  document.body.append(d);
+  d.showModal();
+});
 
 async function avisar(c) {
   aviso(await pedir(u, 'aviso', c.id) ? 'Anotado! Você está na lista deste curso.' : 'Você já está na lista deste curso.');
@@ -155,7 +184,7 @@ let recado = '';
 async function receberPagamento() {
   const v = voltaDoPagamento();
   if (!v) return;
-  const novos = (await meusPedidos()).filter(p => p.status === 'novo' && ['curso', 'plano'].includes(p.tipo));
+  const novos = (await meusPedidos()).filter(p => p.status === 'novo' && ['curso', 'plano', 'pacote'].includes(p.tipo));
   let meu;
   for (const p of novos) if (await codigoDoPedido(p) === v.codigo) meu = p;
   if (meu) {
@@ -211,9 +240,9 @@ async function assinatura() {
   const a = acesso.assinatura;
   const [peds, vit] = await Promise.all([meusPedidos(), cursosDaVitrine()]);
   const cancelando = a?.status === 'cancelada' || peds.some(p => p.tipo === 'cancelar' && p.status === 'novo');
-  const ofertas = planosAbertos(planos), nomePlano = k => planos.itens?.[k]?.nome || (k === a?.plano && a.nome) || 'Plano';
+  const ofertas = planosAbertos(planos), nomePlano = k => planos.itens?.[k]?.nome || (k === a?.plano && a.nome) || 'Plano', nomePacote = k => pacotes.itens?.[k]?.nome || acesso.pacotes?.[k]?.nome;
   const quadro = assinante() && a.vagas > 0 ? quadroVagas(u, a, vagas, fam, vit, async () => { await carregarVagas(); await rota(); }) : null;
-  const devolver = reembolsaveis(acesso), pediu = x => peds.some(p => p.tipo === 'reembolso' && p.item === x.item && p.status === 'novo'), oque = x => x.plano ? nomePlano(x.item) : vit.find(c => c.id === x.item)?.titulo || x.item;
+  const devolver = reembolsaveis(acesso), pediu = x => peds.some(p => p.tipo === 'reembolso' && p.item === x.item && p.status === 'novo'), oque = x => x.pacote ? nomePacote(x.item) : x.plano ? nomePlano(x.item) : vit.find(c => c.id === x.item)?.titulo || x.item;
   const reembolso = devolver.length ? `<section class="pilha"><h2>Reembolso</h2><p>Você pode pedir o dinheiro de volta em até 7 dias depois da liberação. Quando a devolução é feita, o acesso é encerrado.</p><div class="caixa"><ul class="lista">${devolver.map(x => `<li><div class="cresce"><strong>${esc(oque(x))}</strong><span>Prazo: até ${new Date(x.fim).toLocaleDateString('pt-BR')}</span></div>${pediu(x) ? '<span class="selo breve">Pedido em análise</span>' : `<button class="btn peq claro" data-devolve="${esc(x.item)}">Pedir reembolso</button>`}</li>`).join('')}</ul></div></section>` : '';
   let html = '<div class="painel"><h1>Assinatura</h1>' + (recado ? `<div class="vazio" role="status"><h2>${esc(recado)}</h2></div>` : '');
   recado = '';
@@ -228,8 +257,8 @@ async function assinatura() {
       <div class="caixa"><h2>Comprar um curso</h2><ul class="ha"><li>Você paga uma vez, só pelo curso que quer</li><li>O curso fica seu para sempre</li><li>Não depende de assinatura</li></ul></div></div>`;
   }
   if (!(assinante() && devolver.some(x => x.plano))) html += reembolso;
-  const TIPO = { reembolso: 'Reembolso', curso: 'Compra de curso', plano: 'Assinatura', cancelar: 'Cancelamento', aviso: 'Aviso de lançamento' }, ST = { novo: 'Em análise', feito: 'Concluído', recusado: 'Não aprovado' };
-  if (peds.length) html += `<div class="pilha"><h2>Seus pedidos</h2><div class="caixa"><ul class="lista">${peds.sort((x, y) => y.criadoEm - x.criadoEm).map(p => `<li><div class="cresce"><strong>${TIPO[p.tipo]}: ${esc(p.tipo === 'plano' || p.tipo === 'cancelar' ? nomePlano(p.item) : vit.find(c => c.id === p.item)?.titulo || planos.itens?.[p.item]?.nome || p.item)}</strong><span>${data(p.criadoEm)}</span></div><span class="selo">${p.tipo === 'aviso' && p.status === 'novo' ? 'Na lista' : ST[p.status] || ''}</span></li>`).join('')}</ul></div></div>`;
+  const TIPO = { reembolso: 'Reembolso', curso: 'Compra de curso', pacote: 'Compra de pacote', plano: 'Assinatura', cancelar: 'Cancelamento', aviso: 'Aviso de lançamento' }, ST = { novo: 'Em análise', feito: 'Concluído', recusado: 'Não aprovado' };
+  if (peds.length) html += `<div class="pilha"><h2>Seus pedidos</h2><div class="caixa"><ul class="lista">${peds.sort((x, y) => y.criadoEm - x.criadoEm).map(p => `<li><div class="cresce"><strong>${TIPO[p.tipo]}: ${esc(p.tipo === 'plano' || p.tipo === 'cancelar' ? nomePlano(p.item) : vit.find(c => c.id === p.item)?.titulo || planos.itens?.[p.item]?.nome || nomePacote(p.item) || p.item)}</strong><span>${data(p.criadoEm)}</span></div><span class="selo">${p.tipo === 'aviso' && p.status === 'novo' ? 'Na lista' : ST[p.status] || ''}</span></li>`).join('')}</ul></div></div>`;
   return { html: html + '</div>', liga: () => {
     quadro?.liga();
     $$('[data-devolve]').forEach(b => b.onclick = () => acao(b, async () => {
