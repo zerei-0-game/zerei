@@ -14,8 +14,8 @@ usuario.then(u => {
   if (!u) return;
   $('#tema').hidden = true; // com conta, a escolha fica em Configurações
   $('#entrar').textContent = 'Minha área';
-  $('#entrar').href = 'membros.html';
-  for (const b of [$('#criar'), $('#criar2')]) { b.textContent = 'Ir para minha área'; b.href = 'membros.html'; }
+  $('#entrar').href = 'membros';
+  for (const b of [$('#criar'), $('#criar2')]) { b.textContent = 'Ir para minha área'; b.href = 'membros'; }
 });
 
 ler('config', 'site').then(s => {
@@ -26,14 +26,14 @@ ler('config', 'site').then(s => {
 }).catch(console.error);
 
 usuario.then(u => u && lerEstilos(u).catch(console.error)).then(() => Promise.all([cursosDaVitrine(), ler('config', 'site').catch(() => null), ler('config', 'pacotes').catch(() => null)])).then(([cs, site, pac]) => {
-  $('#lista').innerHTML = pacotesAbertos(pac, cs).map(x => cartaoPacote(x, cs, 'membros.html', 'Conhecer', site?.vendas ? '' : `<span class="fino">${VENDAS}</span>`)).join('') + cs.map(c => `<a class="curso" href="membros.html#curso/${esc(c.id)}">${capa(c)}
+  $('#lista').innerHTML = pacotesAbertos(pac, cs).map(x => cartaoPacote(x, cs, 'membros', 'Conhecer', site?.vendas ? '' : `<span class="fino">${VENDAS}</span>`)).join('') + cs.map(c => `<a class="curso" href="membros#curso/${esc(c.id)}">${capa(c)}
     <div class="corpo"><h3>${esc(c.titulo)}</h3><p>${esc(c.resumo)}</p>
     ${c.modulos?.length ? `<span class="fino">${c.modulos.length} módulos${c.modulos[0].gratis ? ', o primeiro é grátis' : ''}</span>` : ''}<div class="pe"><b class="valor">${esc(preco(c))}</b><span class="btn peq">${c.status === 'em_breve' ? 'Quero saber quando sair' : 'Conhecer'}</span></div>${c.status === 'em_breve' ? `<span class="fino">${VENDAS}</span>` : ''}${parcelas(c, site) ? `<span class="fino">No cartão, ${parcelas(c, site).replace('ou ', 'em ')}</span>` : ''}</div></a>`).join('')
     || '<p>Os primeiros cursos estão chegando.</p>';
 }).catch(e => { console.error(e); $('#lista').innerHTML = '<p>Não deu para carregar os cursos. Atualize a página.</p>'; });
 
 Promise.all([ler('config', 'planos'), ler('config', 'site')]).then(([p, s]) => {
-  const html = planosAbertos(p).map(x => cartaoPlano(x, s?.vendas ? '<a class="btn" href="membros.html#assinatura">Assinar</a>' : '')).join('');
+  const html = planosAbertos(p).map(x => cartaoPlano(x, s?.vendas ? '<a class="btn" href="membros#assinatura">Assinar</a>' : '')).join('');
   $('#listaPlanos').innerHTML = html;
   $('#planos').hidden = !html;
   $('#devolve').textContent = REEMBOLSO;

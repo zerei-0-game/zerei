@@ -8,13 +8,23 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232c1838'/%3E%3Cpath d='M9 8h14v4L14 20h9v4H9v-4l9-8H9z' fill='%23ffcb2e'/%3E%3C/svg%3E">
 <script src="js/tema.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600;700&family=Jersey+15&family=Nunito+Sans:wght@400;700;800&display=swap">
+<link rel="modulepreload" href="js/vitrine.js">
+<link rel="modulepreload" href="js/base.js">
+<link rel="modulepreload" href="js/firebase.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/pixel.js">
+<link rel="modulepreload" href="js/pro.js">
+<link rel="modulepreload" href="js/pacotes.js">
+<link rel="modulepreload" href="js/fase0.js">
+<link rel="modulepreload" href="js/ajustes.js">
+<link rel="modulepreload" href="js/plano.js">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="tema-pro.css">
 </head>
 <body>
 <header class="topo"><div>
   <a class="marca" href="./">Zerei</a>
-  <nav><a href="#cursos">Cursos</a><a href="#duvidas">Dúvidas</a><a href="entrar.html" id="entrar">Entrar</a></nav>
+  <nav><a href="#cursos">Cursos</a><a href="#duvidas">Dúvidas</a><a href="entrar" id="entrar">Entrar</a></nav>
 </div></header>
 <main>
 <section class="heroi"><canvas class="cena" id="cena" role="img" aria-label="Paisagem de fim de tarde com um caminho até uma bandeira"></canvas><div>
@@ -22,7 +32,7 @@
     <h1 id="titulo">Aprenda jogando.
 Zere de verdade.</h1>
     <p id="subtitulo">Na Zerei, cada curso é um jogo. Você aprende resolvendo missões, e cada fase zerada libera a próxima.</p>
-    <div class="linha"><a class="btn" href="#cursos">Ver os cursos</a><a class="btn claro" href="entrar.html?novo=1" id="criar">Criar conta grátis</a></div>
+    <div class="linha"><a class="btn" href="#cursos">Ver os cursos</a><a class="btn claro" href="entrar?novo=1" id="criar">Criar conta grátis</a></div>
     <button class="txt" id="tema" type="button"><span class="so-pixel">Prefiro um visual mais sério</span><span class="so-pro">Prefiro o visual pixelado, de jogo</span></button>
   </div>
   <div class="janela" id="fase" aria-live="polite"></div>
@@ -59,8 +69,8 @@ Zere de verdade.</h1>
   <details><summary>Posso trocar um curso do meu plano?</summary><p>Sim. Você pode trocar uma vez nos primeiros 7 dias, se escolheu errado. Depois, a troca abre a cada 30 dias.</p></details>
   <details><summary>O que quer dizer “em produção”?</summary><p>O curso ainda não está à venda. Entre na lista dele na sua área, e a Zerei avisa quando sair.</p></details>
 </div></div></section>
-<section class="faixa rosa"><div class="linha entre"><h2><span class="so-pixel">Pronto para a fase 1?</span><span class="so-pro">Comece pelo primeiro módulo</span></h2><a class="btn claro" href="entrar.html?novo=1" id="criar2">Criar conta grátis</a></div></section>
+<section class="faixa rosa"><div class="linha entre"><h2><span class="so-pixel">Pronto para a fase 1?</span><span class="so-pro">Comece pelo primeiro módulo</span></h2><a class="btn claro" href="entrar?novo=1" id="criar2">Criar conta grátis</a></div></section>
 </main>
-<footer class="rodape"><div class="linha entre"><span>© 2026 Zerei. Aprenda jogando.</span><span class="linha"><a id="contato" hidden>Falar com a Zerei</a><a href="termos.html">Termos de compra</a><a href="privacidade.html">Privacidade</a></span></div><p class="fino" id="vendedor" hidden></p></footer>
+<footer class="rodape"><div class="linha entre"><span>© 2026 Zerei. Aprenda jogando.</span><span class="linha"><a id="contato" hidden>Falar com a Zerei</a><a href="termos">Termos de compra</a><a href="privacidade">Privacidade</a></span></div><p class="fino" id="vendedor" hidden></p></footer>
 <script type="module" src="js/vitrine.js"></script>
 </body></html>

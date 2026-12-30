@@ -69,7 +69,7 @@ async function editar(id) {
   const c = await ler('cursos', id);
   if (!c) return { html: '<div class="painel"><h1>Curso não encontrado</h1><a href="#cursos">Voltar</a></div>' };
   c.modulos ||= [];
-  const html = `<div class="painel"><div><a href="#cursos">Todos os cursos</a></div><div class="linha entre"><h1>${esc(c.titulo)}</h1><a href="membros.html#curso/${esc(id)}" target="_blank">Ver a página do curso</a></div>
+  const html = `<div class="painel"><div><a href="#cursos">Todos os cursos</a></div><div class="linha entre"><h1>${esc(c.titulo)}</h1><a href="membros#curso/${esc(id)}" target="_blank">Ver a página do curso</a></div>
   <div class="edita"><form class="pilha" id="f">
     <label>Nome<input name="titulo" maxlength="80" required value="${esc(c.titulo)}"></label>
     <label>Frase curta (aparece no cartão da vitrine)<input name="resumo" maxlength="160" value="${esc(c.resumo)}"></label>
@@ -86,7 +86,7 @@ async function editar(id) {
     <h2>Módulos</h2><div class="pilha" id="mods"></div>
     <div class="linha"><button class="btn claro peq" type="button" id="mais">Adicionar módulo</button></div>
     <label class="bloco">Enviar vários jogos de uma vez<span class="fino">Escolha os arquivos modulo-1.html, modulo-2.html e assim por diante. O número diz qual é o módulo.</span><input type="file" id="varios" multiple accept=".html,text/html"></label>
-    <h2>Certificado</h2><p><a href="certificado.html?modelo=${esc(id)}" target="_blank">Ver o modelo deste curso</a></p><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
+    <h2>Certificado</h2><p><a href="certificado?modelo=${esc(id)}" target="_blank">Ver o modelo deste curso</a></p><label class="marca-ok"><input type="checkbox" name="cativo" ${c.certificado?.ativo ? 'checked' : ''}>Emitir certificado para quem zerar todos os módulos</label>
     <div class="duas"><label>Carga horária (horas)<input name="choras" type="number" min="1" max="999" value="${esc(c.certificado?.horas ?? '')}"></label><label>Módulo da prova final<select name="cmod" id="cmod"></select></label></div>
     <div class="linha"><button class="btn">Salvar curso</button><button class="txt erro-txt" type="button" id="apaga">Apagar curso</button></div></form>
   <aside class="pilha"><h3>Capa</h3><div class="curso" style="pointer-events:none"><div id="pcapa"></div><div class="corpo"><h3 id="ptit"></h3><p id="pres"></p><div class="pe"><b class="valor" id="ppre"></b></div></div></div>
@@ -424,7 +424,7 @@ async function site() {
   liga: () => {
     if ($('#testaPag')) $('#testaPag').onclick = e => acao(e.currentTarget, async () => {
       if (!await perguntar('Fazer um teste de verdade?', 'Abre a página de pagamento com R$ 1,00. Pague no Pix, toque em Continuar e o site confere. O valor cai na sua própria conta.', 'Abrir o pagamento')) return;
-      location.href = await criarPagamento(limparTag(s.infinitetag), 'teste-' + crypto.randomUUID(), 'Teste da Zerei', 1, 'admin.html', s.servidor, 'teste');
+      location.href = await criarPagamento(limparTag(s.infinitetag), 'teste-' + crypto.randomUUID(), 'Teste da Zerei', 1, 'admin', s.servidor, 'teste');
     });
     $('#maisPlano').onclick = () => { $('#planosEd').insertAdjacentHTML('beforeend', quadro({ id: 'p' + crypto.randomUUID().slice(0, 8), nome: '', cursos: 2, pessoas: 1, periodo: 'mensal' })); $('.plano-ed:last-child input').focus(); };
     $('#maisPacote').onclick = () => { $('#pacotesEd').insertAdjacentHTML('beforeend', quadroPac({ id: 'pacote-' + crypto.randomUUID().slice(0, 8), nome: '' })); $('.pacote-ed:last-child input').focus(); };

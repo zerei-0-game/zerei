@@ -2,7 +2,7 @@ import { $, fb, auth, usuario, aviso, acao } from './base.js';
 
 const q = new URLSearchParams(location.search);
 // Só volta para páginas do próprio site.
-const destino = /^membros\.html(\?[\w%&=.:\/~+-]*)?(#[\w\/-]*)?$/.test(q.get('depois') || '') ? q.get('depois') : 'membros.html';
+const destino = /^membros(\.html)?(\?[\w%&=.:\/~+-]*)?(#[\w\/-]*)?$/.test(q.get('depois') || '') ? q.get('depois') : 'membros';
 const ir = () => location.replace(destino);
 let novo = q.has('novo');
 
@@ -25,10 +25,21 @@ $('#olho').onclick = () => {
   $('#olho').setAttribute('aria-pressed', ver);
   $('#olho').setAttribute('aria-label', ver ? 'Esconder senha' : 'Mostrar senha');
 };
-$('#google').onclick = e => acao(e.currentTarget, async () => {
-  await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
-  ir();
-});
+// Adianta o que demora enquanto a pessoa ainda lê a tela: a ligação com o Google (sem isso, a janela só abre
+// depois de baixar tudo no clique) e os arquivos da área do aluno. Se falhar, o clique faz do jeito normal.
+auth.authStateReady().then(() => auth._popupRedirectResolver?._initialize(auth)).catch(() => {});
+fetch('membros').then(r => r.text()).then(t => new DOMParser().parseFromString(t, 'text/html').querySelectorAll('link[rel=modulepreload]').forEach(l => {
+  if (!document.querySelector(`link[href="${l.getAttribute('href')}"]`)) document.head.append(document.importNode(l));
+})).catch(() => {});
+$('#google').onclick = e => { const b = e.currentTarget, dito = $('#gdito'), antes = dito.textContent; acao(b, async () => {
+  dito.textContent = 'Abrindo o Google…';
+  try {
+    await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
+    dito.textContent = 'Entrando…';
+    ir();
+    await new Promise(() => {}); // a página está mudando: o botão fica travado, com o aviso
+  } finally { dito.textContent = antes; }
+}); };
 $('#form').onsubmit = e => {
   e.preventDefault();
   acao($('#enviar'), async () => {

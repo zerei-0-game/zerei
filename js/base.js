@@ -88,7 +88,7 @@ export const quemVende = s => s?.vendedor ? [s.vendedor, s.documento, s.endereco
 export function perguntar(titulo, texto, sim, termos) {
   return new Promise(ok => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog"><h2>${esc(titulo)}</h2><p>${esc(texto)}</p>${termos ? '<p class="fino">Ao continuar, você aceita os <a href="termos.html" target="_blank">termos de compra</a>. Quem tem menos de 18 anos precisa que o responsável faça a compra.</p>' : ''}
+    d.innerHTML = `<form method="dialog"><h2>${esc(titulo)}</h2><p>${esc(texto)}</p>${termos ? '<p class="fino">Ao continuar, você aceita os <a href="termos" target="_blank">termos de compra</a>. Quem tem menos de 18 anos precisa que o responsável faça a compra.</p>' : ''}
       <div class="acoes"><button class="btn claro" value="nao">Voltar</button><button class="btn" value="sim">${esc(sim)}</button></div></form>`;
     d.onclose = () => { ok(d.returnValue === 'sim'); d.remove(); };
     document.body.append(d);

@@ -11,7 +11,7 @@ import { GERAIS, completar, lerAjustes, salvarAjustes, aplicarTema, desenhar, ja
 
 const tela = $('#tela');
 const u = await usuario;
-if (!u) location.replace('entrar.html?depois=' + encodeURIComponent('membros.html' + location.search + location.hash));
+if (!u) location.replace('entrar?depois=' + encodeURIComponent('membros' + location.search + location.hash));
 else iniciar().catch(e => { console.error(e); tela.innerHTML = '<div class="painel"><h1>Não deu para abrir</h1><p>Confira sua internet e atualize a página.</p></div>'; });
 
 let acesso, admin, planos, site, pacotes, fam = { filhos: [], resps: [] }, vagas = { dou: [], tenho: [] };
@@ -27,13 +27,12 @@ async function carregarVagas() { vagas = await lerVagas(u); await guardarPasses(
 
 async function iniciar() {
   const ref = fb.doc(db, 'usuarios', u.uid);
-  const [perfil, a, adm, p, s, cfg, pac] = await Promise.all([ler('usuarios', u.uid), ler('acessos', u.uid), ehAdmin(u), ler('config', 'planos'), ler('config', 'site'), lerAjustes(u), ler('config', 'pacotes').catch(() => null)]);
-  // Se a supervisão não carregar, o resto do site continua.
-  fam = await lerVinculos(u).catch(e => { console.error(e); return fam; });
+  const [perfil, a, adm, p, s, cfg, pac, vinculos] = await Promise.all([ler('usuarios', u.uid), ler('acessos', u.uid), ehAdmin(u), ler('config', 'planos'), ler('config', 'site'), lerAjustes(u), ler('config', 'pacotes').catch(() => null),
+    // Se estes não carregarem, o resto do site continua.
+    lerVinculos(u).catch(e => { console.error(e); return fam; }), carregarVagas().catch(console.error), lerEstilos(u).catch(console.error)]);
+  fam = vinculos;
   if (!perfil) await fb.setDoc(ref, { nome: (u.displayName || '').slice(0, 80), email: u.email, criadoEm: fb.serverTimestamp() });
   acesso = a || {}; admin = adm; planos = p || {}; site = s || {}; pacotes = pac || {};
-  await carregarVagas().catch(console.error);
-  await lerEstilos(u).catch(console.error);
   aplicarTema(cfg.geral, cfg.semIdade);
   if (cfg.semIdade) await perguntarIdade(u, cfg);
   await receberPagamento().catch(e => { console.error(e); recado = 'Não deu para conferir o pagamento agora. Atualize a página em alguns minutos.'; });
@@ -142,7 +141,7 @@ async function curso(id) {
       ? `<a class="btn peq ${f?.concluido ? 'claro' : ''}" href="#curso/${esc(c.id)}/${esc(m.id)}">${verbo}</a>` : testa ? `<a class="btn peq claro" href="#curso/${esc(c.id)}/${esc(m.id)}">Já sei: fazer o teste</a>` : `<span class="selo">${!m.temConteudo ? 'Em produção' : tem ? 'Zere o anterior' : 'Bloqueado'}</span>`}</li>`;
   };
   const cert = !c.certificado?.ativo || !livre ? '' : p?.certificado
-    ? `<div class="vazio"><h2>Você zerou este curso!</h2><a class="btn" href="certificado.html?c=${esc(p.certificado)}">Ver meu certificado</a></div>`
+    ? `<div class="vazio"><h2>Você zerou este curso!</h2><a class="btn" href="certificado?c=${esc(p.certificado)}">Ver meu certificado</a></div>`
     : r.zerado ? `<form class="vazio" id="cert"><h2>Você zerou este curso!</h2><p>Preencha os dados do seu certificado. Você confere tudo antes de emitir.</p><label style="width:100%;max-width:460px">Nome completo, como no documento<input id="cnome" minlength="3" maxlength="80" required autocomplete="name" value="${esc(u.displayName)}"></label><label style="width:100%;max-width:460px">CPF (opcional)<input id="ccpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></label><p class="fino">O CPF ajuda uma empresa ou escola a confirmar que o certificado é seu. Só os seis números do meio aparecem e ficam guardados. O número completo não sai deste aparelho.</p><button class="btn">Revisar e emitir</button></form>`
     : '<p>Zere todos os módulos para emitir seu certificado.</p>';
   const html = `<div class="painel"><div class="lados"><div class="pilha"><h1>${esc(c.titulo)}</h1><p>${esc(c.descricao || c.resumo)}</p>${p && mods.length ? barra(r.parte, r.dito) + `<span>${r.dito}</span>` : ''}
@@ -161,7 +160,7 @@ async function curso(id) {
       if (cpf && !cpfValido(cpf)) return aviso('Este CPF não confere. Corrija ou deixe em branco.', true);
       const dados = [['Nome', nome], ['CPF', cpf ? mascararCpf(cpf) : 'Não vai aparecer'], ['Curso', c.pro?.titulo || c.oficial || c.titulo], ['Carga horária', `${c.certificado.horas} horas`], ['Nota final', `${p.modulos[c.certificado.modulo]?.nota ?? 0} de 100`]];
       if (!await revisar(dados)) return;
-      location.href = 'certificado.html?c=' + await emitirCertificado(u, c, p, nome, cpf ? mascararCpf(cpf) : '');
+      location.href = 'certificado?c=' + await emitirCertificado(u, c, p, nome, cpf ? mascararCpf(cpf) : '');
     }); };
   } };
 }
@@ -206,7 +205,7 @@ async function comprar(tipo, item, nome, link, valor) {
     if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} ${automatico() ? 'O acesso abre assim que o pagamento é confirmado.' : 'O acesso é liberado depois da conferência.'}`, 'Ir para o pagamento', true)) return;
     await pedir(u, tipo, item);
     const p = await ler('pedidos', `${u.uid}_${tipo}_${item}`);
-    try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros.html', site.servidor, p.id); }
+    try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros', site.servidor, p.id); }
     catch (e) { console.error(e); aviso('A página de pagamento não abriu. Tente de novo em alguns minutos.', true); }
     return;
   }
@@ -301,9 +300,9 @@ async function conta() {
   const [progs, vit] = await Promise.all([lista(fb.collection(db, 'usuarios', u.uid, 'progresso')), cursosDaVitrine()]), certs = progs.filter(p => p.certificado);
   return { html: `<div class="painel"><h1>Conta</h1><div class="duas-col"><form class="caixa" id="perfil"><h2>Seus dados</h2><label>Seu nome<input id="nome" maxlength="80" required value="${esc(u.displayName)}"></label>
     <label>E-mail<input id="email" value="${esc(u.email)}" disabled></label><p class="fino">Conta criada em ${new Date(u.metadata.creationTime).toLocaleDateString('pt-BR')}.</p><div class="linha"><button class="btn">Salvar</button>${comSenha ? '<button class="txt" type="button" id="senha">Trocar senha</button>' : ''}</div></form>
-    <div class="pilha"><div class="caixa"><h2>Certificados</h2>${certs.length ? `<ul class="ha">${certs.map(p => `<li><a href="certificado.html?c=${esc(p.certificado)}">${esc(vit.find(c => c.id === p.id)?.titulo || 'Ver certificado')}</a></li>`).join('')}</ul>` : '<p>Os certificados que você emitir ficam guardados aqui.</p>'}</div>
-    <div class="caixa"><h2>Ajuda</h2>${site.contato ? `<p>Precisa de ajuda ou quer excluir a conta? Escreva para <a href="mailto:${esc(site.contato)}">${esc(site.contato)}</a>.</p>` : ''}<p><a href="./#duvidas">Dúvidas comuns</a></p><p><a href="#ajustes">Configurações e visual</a></p><p><a href="termos.html">Termos de compra</a></p><p><a href="privacidade.html">Privacidade</a></p></div>
-    ${admin ? '<div class="caixa" id="adm"><h2>Administração</h2><p>Só a sua conta vê este quadro.</p><a class="btn claro" style="justify-self:start" href="admin.html">Abrir o painel</a></div>' : ''}</div></div></div>`,
+    <div class="pilha"><div class="caixa"><h2>Certificados</h2>${certs.length ? `<ul class="ha">${certs.map(p => `<li><a href="certificado?c=${esc(p.certificado)}">${esc(vit.find(c => c.id === p.id)?.titulo || 'Ver certificado')}</a></li>`).join('')}</ul>` : '<p>Os certificados que você emitir ficam guardados aqui.</p>'}</div>
+    <div class="caixa"><h2>Ajuda</h2>${site.contato ? `<p>Precisa de ajuda ou quer excluir a conta? Escreva para <a href="mailto:${esc(site.contato)}">${esc(site.contato)}</a>.</p>` : ''}<p><a href="./#duvidas">Dúvidas comuns</a></p><p><a href="#ajustes">Configurações e visual</a></p><p><a href="termos">Termos de compra</a></p><p><a href="privacidade">Privacidade</a></p></div>
+    ${admin ? '<div class="caixa" id="adm"><h2>Administração</h2><p>Só a sua conta vê este quadro.</p><a class="btn claro" style="justify-self:start" href="admin">Abrir o painel</a></div>' : ''}</div></div></div>`,
   liga: () => {
     $('#perfil').onsubmit = e => { e.preventDefault(); acao(e.submitter, async () => {
       const nome = $('#nome').value.trim();

@@ -4,7 +4,7 @@ const u = await usuario;
 if (await ehAdmin(u).catch(() => false)) {
   document.title = 'Painel da Zerei';
   $('.topo > div').insertAdjacentHTML('beforeend', `<nav class="abas" id="abas"><a href="#cursos">Cursos</a><a href="#alunos">Alunos</a><a href="#pedidos">Pedidos</a><a href="#site">Site e planos</a></nav>
-  <nav><a href="membros.html">Ver como aluno</a></nav>`);
+  <nav><a href="membros">Ver como aluno</a></nav>`);
   await import('./admin.js');
 } else {
   // A mesma tela de 404.html. É só discrição: quem protege os dados são as regras do banco.

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp' };
 const srv = createServer(async (q, r) => {
   const p = new URL(q.url, 'http://x').pathname;
-  try { const f = await readFile('.' + (p === '/' ? '/index.html' : p)); r.setHeader('content-type', TIPOS[extname(p)] || 'text/html'); r.end(f); } catch { r.statusCode = 404; r.end(); }
+  try { const f = await readFile('.' + (p === '/' ? '/index.html' : extname(p) ? p : p + '.html')); r.setHeader('content-type', TIPOS[extname(p)] || 'text/html'); r.end(f); } catch { r.statusCode = 404; r.end(); }
 }).listen(5599);
 const B = 'http://localhost:5599/', FOTOS = process.env.FOTOS || '/tmp/fotos';
 await mkdir(FOTOS, { recursive: true });
@@ -112,6 +112,7 @@ try {
   // Aluno
   const al = await pessoa(390);
   await criar(al, 'Ana Lima', 'ana@teste.com', '12 a 17 anos');
+  await al.goto(B + 'entrar.html?depois=membros%23vitrine'); await al.waitForURL(B + 'membros#vitrine'); await al.goto(B + 'index.html#duvidas'); await al.waitForURL(B + '#duvidas'); await al.goto(B + 'membros.html#cursos'); await al.waitForURL(B + 'membros#cursos'); // sem .html, e os links antigos valem
   await al.waitForSelector('text=Sua estante ainda está vazia'); await foto(al, 'aluno-vazio'); await semRolagem(al, 'meus cursos');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado'); await al.reload();
   await al.waitForSelector('a.no'); await foto(al, 'aluno-curso'); await semRolagem(al, 'curso');
@@ -121,7 +122,7 @@ try {
   const m2 = await al.evaluate(async () => { const b = await import('./js/base.js'); const c = await b.ler('cursos', 'excel-do-zero-ao-avancado'); try { await b.ler('cursos', c.id, 'conteudo', c.modulos[1].id); return 'abriu'; } catch (e) { return e.code; } });
   assert.equal(m2, 'permission-denied');
   await al.goto(B + 'membros.html#curso/excel-do-zero-ao-avancado');
-  await al.click('#pede'); await al.waitForSelector('dialog a[href="termos.html"]'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
+  await al.click('#pede'); await al.waitForSelector('dialog a[href="termos"]'); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
   await al.goto(B + 'membros.html#assinatura');
   const tudo = await al.evaluate(async () => Object.entries((await (await import('./js/base.js')).ler('config', 'planos')).itens).find(([, x]) => x.nome === 'Tudo')[0]); await al.click(`[data-plano=${tudo}]`); await al.click('dialog [value=sim]'); await toast(al, 'Pedido registrado');
 
@@ -161,7 +162,7 @@ try {
   await adm.setInputFiles('#varios', '/tmp/modulo-1.html'); await adm.click('#f button:has-text("Salvar curso")'); await toast(adm, 'Curso salvo');
   await al.click('.lista li:nth-child(1) .btn'); await q.locator('#b').click(); await voltar();
   await al.fill('#cnome', 'Ana Lima de Souza'); await al.fill('#ccpf', '111.111.111-11'); await al.click('#cert .btn'); await toast(al, 'CPF não confere'); await al.fill('#ccpf', '529.982.247-25'); await foto(al, 'aluno-zerou'); await al.click('#cert .btn'); await al.waitForSelector('.confere:has-text("***.982.247-**")'); await al.waitForSelector('.confere:has-text("40 horas")'); await al.screenshot({ path: FOTOS + '/revisar.png' }); await al.click('dialog [value=nao]'); assert.equal(await al.inputValue('#cnome'), 'Ana Lima de Souza'); await al.click('#cert .btn'); await al.click('dialog [value=sim]');
-  await al.waitForURL(/certificado\.html/); await al.waitForSelector('text=Certificado válido'); await foto(al, 'certificado-celular'); await semRolagem(al, 'certificado');
+  await al.waitForURL(/certificado\?c=/); await al.waitForSelector('text=Certificado válido'); await foto(al, 'certificado-celular'); await semRolagem(al, 'certificado');
   await v.setViewportSize({ width: 1200, height: 850 }); await v.goto(al.url()); await v.waitForSelector('.certificado h1:has-text("Ana Lima de Souza")'); await v.waitForSelector('text=CPF ***.982.247-**'); await v.waitForSelector('.grade:has-text("Fase 3")'); assert.ok(!(await v.content()).includes('529.982')); await foto(v, 'certificado');
   await v.pdf({ path: FOTOS + '/certificado.pdf', preferCSSPageSize: true, printBackground: true });
   await v.goto(B + 'certificado.html?c=AAAABBBBCCCC'); await v.waitForSelector('text=Nenhum certificado com esse código');
@@ -182,7 +183,7 @@ try {
   await al.goto(B + 'membros.html#curso/' + EX + '/' + ids[0]); await diz('"estilo":"pro"'); await al.click('#engrenagem'); await al.click('dialog label:has-text("Automático, igual")'); await diz('"estilo":"pixel"'); await al.waitForSelector(`.jogo b:text-is("${m1}")`); await al.click('dialog >> text=Geral'); await al.click('dialog label:has-text("Profissional")'); await diz('"estilo":"pro"'); await al.waitForSelector('.jogo b:text-is("Módulo sério")'); await al.click('dialog .opcao:nth-child(2) label:has-text("Automático")'); await diz('"estilo":"pixel"'); await al.click('#fecha');
   await al.goto(B + 'membros.html#conta'); await al.fill('#nome', 'Ana Souza'); await al.click('#perfil .btn'); await toast(al, 'Nome salvo'); await foto(al, 'conta'); await semRolagem(al, 'conta');
   // O admin não aparece no menu de ninguém; o atalho fica em Conta, só para quem é admin
-  assert.equal(await al.locator('a[href="admin.html"]').count(), 0); await adm.goto(B + 'membros.html#conta'); await adm.waitForSelector('#adm'); assert.equal(await adm.locator('.topo a[href="admin.html"]').count(), 0); await foto(adm, 'conta-admin');
+  assert.equal(await al.locator('a[href="admin"]').count(), 0); await adm.goto(B + 'membros.html#conta'); await adm.waitForSelector('#adm'); assert.equal(await adm.locator('.topo a[href="admin"]').count(), 0); await foto(adm, 'conta-admin');
   await al.goto(B + 'membros.html#vitrine'); await al.waitForSelector('.curso'); await foto(al, 'vitrine-membros'); await semRolagem(al, 'vitrine dos membros');
   // Supervisão: o responsável convida, o aluno aceita, o resumo aparece e o aluno encerra
   const pai = await pessoa(1200);
