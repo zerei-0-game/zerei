@@ -6,7 +6,7 @@ import { pacotesAbertos, cursosDoPacote, cartaoPacote, capasDoPacote, ditoEconom
 import { mascararCpf, cpfValido } from './cpf.js';
 import { usaCaminho, caminho } from './caminho.js';
 import { lerVinculos, supervisionado, gravarBoletim, cronometro, telaFamilia } from './familia.js';
-import { limparTag, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir } from './pagamento.js';
+import { limparTag, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir, chamarServidor } from './pagamento.js';
 import { GERAIS, completar, lerAjustes, salvarAjustes, aplicarTema, desenhar, janela, perguntarIdade } from './ajustes.js';
 
 const tela = $('#tela');
@@ -189,19 +189,24 @@ async function receberPagamento() {
   for (const p of novos) if (await codigoDoPedido(p) === v.codigo) meu = p;
   if (meu) {
     await fb.updateDoc(fb.doc(db, 'pedidos', meu.id), { pagamento: { slug: v.slug, transacao: v.transacao } });
-    recado = (await conferir(limparTag(site.infinitetag), v)).pago ? 'Pagamento recebido! A Zerei confere e libera o seu acesso.' : 'O pagamento ainda não foi confirmado. Se você já pagou, a Zerei confere e libera o seu acesso.';
+    const r = await chamarServidor(site.servidor, 'infinitepay', meu.id, { order_nsu: v.codigo, invoice_slug: v.slug, transaction_nsu: v.transacao, receipt_url: v.recibo });
+    if (r === 'liberado') { acesso = await ler('acessos', u.uid) || {}; await carregarVagas().catch(console.error); }
+    recado = r === 'liberado' ? 'Pagamento recebido! Seu acesso já está liberado.' : (await conferir(limparTag(site.infinitetag), v)).pago ? 'Pagamento recebido! A Zerei confere e libera o seu acesso.' : 'O pagamento ainda não foi confirmado. Se você já pagou, a Zerei confere e libera o seu acesso.';
   }
+  // O aviso da InfinitePay pode ter chegado antes da pessoa: aí o pedido já está concluído.
+  else if ((await meusPedidos()).some(p => p.status === 'feito' && p.pagamento?.transacao === v.transacao)) recado = 'Pagamento recebido! Seu acesso já está liberado.';
   history.replaceState(null, '', location.pathname + '#assinatura');
 }
 
+const automatico = () => !!site.servidor && site.automatico === true;
 // Registra o pedido, leva para o pagamento e o admin libera. Um link próprio do curso ou do plano vale mais que o checkout.
 async function comprar(tipo, item, nome, link, valor) {
   const url = linkSeguro(link), tag = limparTag(site.infinitetag);
   if (!url && tag && site.vendas) {
-    if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} O acesso é liberado depois da conferência.`, 'Ir para o pagamento', true)) return;
+    if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} ${automatico() ? 'O acesso abre assim que o pagamento é confirmado.' : 'O acesso é liberado depois da conferência.'}`, 'Ir para o pagamento', true)) return;
     await pedir(u, tipo, item);
     const p = await ler('pedidos', `${u.uid}_${tipo}_${item}`);
-    try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros.html'); }
+    try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros.html', site.servidor, p.id); }
     catch (e) { console.error(e); aviso('A página de pagamento não abriu. Tente de novo em alguns minutos.', true); }
     return;
   }
@@ -247,7 +252,7 @@ async function assinatura() {
   let html = '<div class="painel"><h1>Assinatura</h1>' + (recado ? `<div class="vazio" role="status"><h2>${esc(recado)}</h2></div>` : '');
   recado = '';
   if (assinante()) html += `<div class="vazio"><h2>${esc(nomePlano(a.plano))}</h2><p>${cancelando
-    ? `Cancelamento pedido. Seu acesso continua até ${data(a.ate)}.` : `Ativa até ${data(a.ate)}.`}</p>${cancelando ? '' : '<button class="btn claro" id="cancela">Cancelar assinatura</button>'}</div>${devolver.some(x => x.plano) ? reembolso : ''}${quadro ? quadro.html : ''}`;
+    ? `${a.status === 'cancelada' ? 'Assinatura cancelada' : 'Cancelamento pedido'}. Seu acesso continua até ${data(a.ate)}.` : `Ativa até ${data(a.ate)}.`}</p>${cancelando ? '' : '<button class="btn claro" id="cancela">Cancelar assinatura</button>'}</div>${devolver.some(x => x.plano) ? reembolso : ''}${quadro ? quadro.html : ''}`;
   else {
     if (a?.ate) html += `<p>Sua assinatura terminou em ${data(a.ate)}.</p>`;
     html += ofertas.length ? `<div class="planos">${ofertas.map(x => cartaoPlano(x, site.vendas ? `<button class="btn" data-plano="${esc(x.id)}">Assinar</button>` : '', peds.some(p => p.tipo === 'plano' && p.item === x.id && p.status === 'novo') ? '<span class="selo breve">Pedido em análise</span>' : '')).join('')}</div>${site.vendas ? '' : `<p>${VENDAS} Estes são os preços previstos.</p>`}<p>${REEMBOLSO}</p>`
@@ -265,6 +270,7 @@ async function assinatura() {
       const x = devolver.find(d => d.item === b.dataset.devolve);
       if (!await perguntar('Pedir reembolso?', `A Zerei devolve o valor de ${oque(x)} e encerra o acesso${x.plano && a.vagas ? ', inclusive das pessoas do plano' : ''}. A resposta chega no e-mail ${u.email}.`, 'Pedir reembolso')) return;
       await pedir(u, 'reembolso', x.item);
+      await chamarServidor(site.servidor, 'pedido', `${u.uid}_reembolso_${x.item}`);
       aviso('Pedido de reembolso registrado.');
       rota();
     }));
@@ -272,7 +278,9 @@ async function assinatura() {
     if ($('#cancela')) $('#cancela').onclick = e => acao(e.currentTarget, async () => {
       if (!await perguntar('Cancelar assinatura?', `Você continua com acesso até ${data(a.ate)}.`, 'Cancelar assinatura')) return;
       await pedir(u, 'cancelar', a.plano);
-      aviso('Pedido de cancelamento registrado.');
+      const feito = await chamarServidor(site.servidor, 'pedido', `${u.uid}_cancelar_${a.plano}`) === 'feito';
+      if (feito) acesso = await ler('acessos', u.uid) || {};
+      aviso(feito ? 'Assinatura cancelada.' : 'Pedido de cancelamento registrado.');
       rota();
     });
   } };
