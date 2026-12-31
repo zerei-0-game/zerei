@@ -1,6 +1,7 @@
 // Configurações do aluno: as gerais (valem para todos os cursos) e as de cada curso.
 // As de cada curso vêm do próprio jogo, em <meta name="zerei:opcoes">, e ficam em cursos/{id}.opcoes.
 import { $, $$, esc, fb, db, ler, acao, aviso, guardarEstilo } from './base.js';
+import { responder } from './medicao.js';
 
 export const GERAIS = [
   { id: 'idade', titulo: 'Sua faixa de idade', texto: 'Muda o visual do site e dos cursos, as explicações e a dificuldade das perguntas básicas.', padrao: 'adulto', itens: [{ v: 'crianca', t: 'Até 11 anos' }, { v: 'teen', t: '12 a 17 anos' }, { v: 'adulto', t: '18 anos ou mais' }] },
@@ -15,6 +16,7 @@ export function usarTema(v) {
   try { localStorage.setItem('zerei:tema', v); } catch {}
 }
 export function aplicarTema(geral, semIdade) {
+  if (!semIdade && geral.idade !== 'adulto') responder(false); // menor de idade: a medição dos anúncios fica desligada
   if (geral.tema === 'auto' && semIdade) return;
   usarTema(geral.tema === 'auto' ? (geral.idade === 'adulto' ? 'pro' : 'pixel') : geral.tema);
 }

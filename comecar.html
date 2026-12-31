@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Cursos práticos da Zerei: o primeiro módulo é grátis</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Aprenda fazendo, no navegador. O primeiro módulo é grátis com a sua conta.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232c1838'/%3E%3Cpath d='M9 8h14v4L14 20h9v4H9v-4l9-8H9z' fill='%23ffcb2e'/%3E%3C/svg%3E">
+<script>try { localStorage.getItem('zerei:tema') || localStorage.setItem('zerei:tema', 'pro'); } catch {}</script>
+<script src="js/tema.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600;700&family=Jersey+15&family=Nunito+Sans:wght@400;700;800&display=swap">
+<link rel="modulepreload" href="js/comecar.js">
+<link rel="modulepreload" href="js/base.js">
+<link rel="modulepreload" href="js/firebase.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/pixel.js">
+<link rel="modulepreload" href="js/pro.js">
+<link rel="modulepreload" href="js/plano.js">
+<link rel="modulepreload" href="js/medicao.js">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="tema-pro.css">
+</head>
+<body>
+<header class="topo"><div><a class="marca" href="./">Zerei</a><nav><a href="entrar">Entrar</a></nav></div></header>
+<main>
+<section class="faixa"><div class="duas-col">
+  <div class="pilha">
+    <h1 id="titulo">Aprenda fazendo</h1>
+    <p id="resumo"></p>
+    <div class="linha"><a class="btn" id="ir" href="entrar?novo=1">Fazer o módulo 1 grátis</a></div>
+    <p class="fino">Você só cria uma conta. Não pede cartão.</p>
+    <ul class="ha"><li>Abre no navegador, no celular ou no computador</li><li>Você resolve tarefas e, se errar, tenta de novo</li><li>Cada módulo de aulas tem apostila e exercícios</li><li>Certificado de curso livre no fim</li></ul>
+  </div>
+  <div class="caixa pilha"><h2>O curso completo</h2><b class="valor-g" id="preco"></b><p id="parcela" class="fino"></p><ol id="modulos" class="pilha" style="gap:6px;margin:0;padding-left:24px"></ol><p class="fino">Paga uma vez, e o acesso não vence. <span id="devolve"></span></p></div>
+</div></section>
+<section class="faixa sol"><div class="pilha"><h2>Sobre o curso</h2><p id="descricao" style="max-width:70ch"></p></div></section>
+</main>
+<footer class="rodape"><div class="linha entre"><span>© 2026 Zerei</span><span class="linha"><a id="contato" hidden>Falar com a Zerei</a><a href="termos">Termos de compra</a><a href="privacidade">Privacidade</a></span></div><p class="fino" id="vendedor" hidden></p></footer>
+<aside id="medicao" hidden style="position:fixed;inset:auto 0 0;background:#fff;color:#221730;border-top:1px solid #b9adc4;padding:14px max(5vw,16px);z-index:9"><div class="linha entre" style="max-width:1240px;margin:auto"><span class="fino" style="max-width:62ch">Podemos avisar o Meta que você veio do anúncio, criou a conta ou comprou? Serve para saber quais anúncios funcionam. Só para maiores de 18. <a href="privacidade#medicao">Saiba mais</a></span><span class="linha"><button class="btn claro peq" id="mnao">Não aceito</button><button class="btn claro peq" id="msim">Tenho 18 ou mais e aceito</button></span></div></aside>
+<script type="module" src="js/comecar.js"></script>
+</body></html>
