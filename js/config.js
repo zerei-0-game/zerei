@@ -6,4 +6,4 @@ export const firebaseConfig = {
   appId: '1:270029550200:web:ffd60444286825005a338d'
 };
 // Número do pixel do Meta. Vazio = nada é carregado e o aviso de medição não aparece. Regras em js/medicao.js.
-export const PIXEL = '';
+export const PIXEL = '1024388780291860';
