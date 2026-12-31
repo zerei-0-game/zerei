@@ -7,6 +7,7 @@ import { mascararCpf, cpfValido } from './cpf.js';
 import { usaCaminho, caminho } from './caminho.js';
 import { lerVinculos, supervisionado, gravarBoletim, cronometro, telaFamilia } from './familia.js';
 import { limparTag, codigoDoPedido, criarPagamento, voltaDoPagamento, conferir, chamarServidor } from './pagamento.js';
+import { medir } from './medicao.js';
 import { GERAIS, completar, lerAjustes, salvarAjustes, aplicarTema, desenhar, janela, perguntarIdade } from './ajustes.js';
 
 const tela = $('#tela');
@@ -181,6 +182,7 @@ async function avisar(c) {
 // Volta da InfinitePay: guarda os dados do pagamento no pedido, para o admin conferir e liberar.
 let recado = '';
 async function receberPagamento() {
+  let comprou;
   const v = voltaDoPagamento();
   if (!v) return;
   const novos = (await meusPedidos()).filter(p => p.status === 'novo' && ['curso', 'plano', 'pacote'].includes(p.tipo));
@@ -190,11 +192,15 @@ async function receberPagamento() {
     await fb.updateDoc(fb.doc(db, 'pedidos', meu.id), { pagamento: { slug: v.slug, transacao: v.transacao } });
     const r = await chamarServidor(site.servidor, 'infinitepay', meu.id, { order_nsu: v.codigo, invoice_slug: v.slug, transaction_nsu: v.transacao, receipt_url: v.recibo });
     if (r === 'liberado') { acesso = await ler('acessos', u.uid) || {}; await carregarVagas().catch(console.error); }
-    recado = r === 'liberado' ? 'Pagamento recebido! Seu acesso já está liberado.' : (await conferir(limparTag(site.infinitetag), v)).pago ? 'Pagamento recebido! A Zerei confere e libera o seu acesso.' : 'O pagamento ainda não foi confirmado. Se você já pagou, a Zerei confere e libera o seu acesso.';
+    const pago = r === 'liberado' || (await conferir(limparTag(site.infinitetag), v)).pago;
+    if (pago) comprou = meu;
+    recado = r === 'liberado' ? 'Pagamento recebido! Seu acesso já está liberado.' : pago ? 'Pagamento recebido! A Zerei confere e libera o seu acesso.' : 'O pagamento ainda não foi confirmado. Se você já pagou, a Zerei confere e libera o seu acesso.';
   }
   // O aviso da InfinitePay pode ter chegado antes da pessoa: aí o pedido já está concluído.
   else if ((await meusPedidos()).some(p => p.status === 'feito' && p.pagamento?.transacao === v.transacao)) recado = 'Pagamento recebido! Seu acesso já está liberado.';
   history.replaceState(null, '', location.pathname + '#assinatura');
+  // Depois de limpar o endereço, para os códigos do pagamento não irem junto.
+  if (comprou) medir('Purchase', { currency: 'BRL', value: Number(sessionStorage.getItem('zerei:valor')) || 0, content_ids: [comprou.item], content_type: 'product' });
 }
 
 const automatico = () => !!site.servidor && site.automatico === true;
@@ -205,6 +211,7 @@ async function comprar(tipo, item, nome, link, valor) {
     if (!await perguntar(nome, `${REEMBOLSO} Você vai para a página da InfinitePay pagar ${reais(valor)} no Pix ou no cartão. Depois de pagar, toque em Continuar para voltar à Zerei.${tipo === 'plano' ? ' O pagamento vale por um período do plano e não se repete sozinho.' : ''} ${automatico() ? 'O acesso abre assim que o pagamento é confirmado.' : 'O acesso é liberado depois da conferência.'}`, 'Ir para o pagamento', true)) return;
     await pedir(u, tipo, item);
     const p = await ler('pedidos', `${u.uid}_${tipo}_${item}`);
+    try { sessionStorage.setItem('zerei:valor', valor); } catch {}
     try { location.href = await criarPagamento(tag, await codigoDoPedido(p), `Zerei: ${nome}`, valor, 'membros', site.servidor, p.id); }
     catch (e) { console.error(e); aviso('A página de pagamento não abriu. Tente de novo em alguns minutos.', true); }
     return;

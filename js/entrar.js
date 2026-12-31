@@ -1,4 +1,5 @@
 import { $, fb, auth, usuario, aviso, acao } from './base.js';
+import { medir } from './medicao.js';
 
 const q = new URLSearchParams(location.search);
 // Só volta para páginas do próprio site.
@@ -34,8 +35,9 @@ fetch('membros').then(r => r.text()).then(t => new DOMParser().parseFromString(t
 $('#google').onclick = e => { const b = e.currentTarget, dito = $('#gdito'), antes = dito.textContent; acao(b, async () => {
   dito.textContent = 'Abrindo o Google…';
   try {
-    await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
+    const { user } = await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
     dito.textContent = 'Entrando…';
+    if (user.metadata.creationTime === user.metadata.lastSignInTime) await medir('CompleteRegistration');
     ir();
     await new Promise(() => {}); // a página está mudando: o botão fica travado, com o aviso
   } finally { dito.textContent = antes; }
@@ -47,6 +49,7 @@ $('#form').onsubmit = e => {
     if (novo) {
       const c = await fb.createUserWithEmailAndPassword(auth, m, s);
       await fb.updateProfile(c.user, { displayName: $('#nome').value.trim() });
+      await medir('CompleteRegistration');
     } else await fb.signInWithEmailAndPassword(auth, m, s);
     ir();
   });
